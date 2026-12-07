@@ -207,9 +207,10 @@ def test_plan_json_outputs_valid_json(sample_project, monkeypatch):
 
 def test_plan_json_has_schema_version(sample_project, monkeypatch):
     """plan --json has schema_version "1"."""
+    # COR-1602 carries numbered steps; a stepless SOP adds `warnings` ("2").
     monkeypatch.chdir(sample_project)
     runner = CliRunner()
-    result = runner.invoke(cli, ["plan", "--json", "COR-1500"], catch_exceptions=False)
+    result = runner.invoke(cli, ["plan", "--json", "COR-1602"], catch_exceptions=False)
     assert result.exit_code == 0
     data = json.loads(result.output)
     assert data.get("schema_version") == "1"
@@ -283,9 +284,10 @@ def test_plan_json_phase_names_match_sop_ids(sample_project, monkeypatch):
 
 def test_plan_text_output_unchanged_without_json(sample_project, monkeypatch):
     """plan without --json outputs unchanged text format."""
+    # COR-1602 carries numbered steps; a stepless-only plan exits 1.
     monkeypatch.chdir(sample_project)
     runner = CliRunner()
-    result = runner.invoke(cli, ["plan", "COR-1500"], catch_exceptions=False)
+    result = runner.invoke(cli, ["plan", "COR-1602"], catch_exceptions=False)
     assert result.exit_code == 0
     # Should NOT be valid JSON
     try:
@@ -294,7 +296,7 @@ def test_plan_text_output_unchanged_without_json(sample_project, monkeypatch):
     except json.JSONDecodeError:
         pass
     # Should contain expected text markers
-    assert "COR-1500" in result.output
+    assert "COR-1602" in result.output
 
 
 # =============================================================================

@@ -242,8 +242,17 @@ def scan_documents(project_root: Path, validate_layers: bool = True) -> list[Doc
         _validate_layers(docs)
 
     # Sort: PKG first, then USR, then PRJ; each group sorted by ACID
-    docs.sort(key=lambda d: (source_sort_key(d.source), d.acid))
+    docs.sort(key=_document_sort_key)
     return docs
+
+
+def _document_sort_key(d: Document) -> tuple[int, str, str, str]:
+    """Layer order, then ACID; prefix and filename break same-ACID ties.
+
+    Documents sharing an ACID (different prefixes) must not keep filesystem
+    ``readdir`` order, which varies between filesystems.
+    """
+    return (source_sort_key(d.source), d.acid, d.prefix, d.filename)
 
 
 def find_document(docs: list[Document], identifier: str) -> Document:
@@ -270,5 +279,13 @@ def find_document(docs: list[Document], identifier: str) -> Document:
         if non_registry:
             matches = non_registry
     if len(matches) > 1:
+        # Candidates are listed prefix / filename / path sorted so the
+        # ambiguity message does not depend on scan or readdir order.
+        matches.sort(key=_ambiguity_sort_key)
         raise AmbiguousDocumentError(identifier, matches)
     return matches[0]
+
+
+def _ambiguity_sort_key(d: Document) -> tuple[str, str, str, str]:
+    """Order same-ACID candidates: prefix, filename, base path, source."""
+    return (d.prefix, d.filename, str(d.base_path), d.source)

@@ -2052,7 +2052,8 @@ def test_unknown_type_emits_warning_exit_0(tmp_path):
     )
 
     runner = CliRunner()
-    result = runner.invoke(cli, ["validate", "--root", str(tmp_path)])
+    # Scoped to the doc under test: bundled SOPs raise their own warnings.
+    result = runner.invoke(cli, ["validate", "TST-9001", "--root", str(tmp_path)])
     assert result.exit_code == 0
     assert "Unknown document type 'XYZ'" in result.output
     assert "SOP, PRP, CHG, ADR, REF, PLN, INC" in result.output
@@ -2116,7 +2117,8 @@ def test_no_warnings_keeps_summary_line_unchanged(tmp_path):
     )
 
     runner = CliRunner()
-    result = runner.invoke(cli, ["validate", "--root", str(tmp_path)])
+    # Scoped to the doc under test: bundled SOPs raise their own warnings.
+    result = runner.invoke(cli, ["validate", "TST-9005", "--root", str(tmp_path)])
     assert result.exit_code == 0
     assert "warning" not in result.output.lower()
 
@@ -2148,7 +2150,8 @@ Doc with unknown type and no Change History.
     )
 
     runner = CliRunner()
-    result = runner.invoke(cli, ["validate", "--root", str(tmp_path)])
+    # Scoped to the doc under test: bundled SOPs raise their own warnings.
+    result = runner.invoke(cli, ["validate", "TST-9006", "--root", str(tmp_path)])
     assert result.exit_code == 1
     assert result.output.count("TST-9006:") == 1
     assert "  - Missing Change History table" in result.output
@@ -2714,7 +2717,8 @@ def test_validate_out_of_vocab_tag_emits_warning_exit_0(tmp_path):
         "**Tags:** bogus-tag\n",
     )
     runner = CliRunner()
-    result = runner.invoke(cli, ["validate", "--root", str(tmp_path)])
+    # Scoped to the doc under test: bundled SOPs raise their own warnings.
+    result = runner.invoke(cli, ["validate", "SOP-7002", "--root", str(tmp_path)])
     assert result.exit_code == 0
     # Summary line present, FXA-2315 cited.
     assert "1 out-of-vocabulary tag instance" in result.output
@@ -2730,8 +2734,10 @@ def test_validate_strict_tags_sop_without_tags_emits_warning(tmp_path):
     rules_dir.mkdir()
     _write_sop_doc(rules_dir / "SOP-7003-SOP-NoTags.md", "SOP", "7003")
     runner = CliRunner()
+    # Scoped to the doc under test: bundled SOPs raise their own warnings.
     result = runner.invoke(
-        cli, ["validate", "--warn-untagged-sops", "--root", str(tmp_path)]
+        cli,
+        ["validate", "SOP-7003", "--warn-untagged-sops", "--root", str(tmp_path)],
     )
     assert result.exit_code == 0
     assert "SOP has no Tags field" in result.output
@@ -2744,7 +2750,8 @@ def test_validate_no_strict_tags_sop_without_tags_no_warning(tmp_path):
     rules_dir.mkdir()
     _write_sop_doc(rules_dir / "SOP-7004-SOP-NoTags.md", "SOP", "7004")
     runner = CliRunner()
-    result = runner.invoke(cli, ["validate", "--root", str(tmp_path)])
+    # Scoped to the doc under test: bundled SOPs raise their own warnings.
+    result = runner.invoke(cli, ["validate", "SOP-7004", "--root", str(tmp_path)])
     assert result.exit_code == 0
     assert "no Tags" not in result.output
     assert "warning" not in result.output.lower()
@@ -2763,8 +2770,10 @@ def test_validate_strict_tags_non_sop_without_tags_no_warning(tmp_path):
         status="Draft",
     )
     runner = CliRunner()
+    # Scoped to the doc under test: bundled SOPs raise their own warnings.
     result = runner.invoke(
-        cli, ["validate", "--warn-untagged-sops", "--root", str(tmp_path)]
+        cli,
+        ["validate", "PRP-7005", "--warn-untagged-sops", "--root", str(tmp_path)],
     )
     assert result.exit_code == 0
     assert "no Tags" not in result.output
@@ -2825,8 +2834,9 @@ def test_validate_tag_warnings_off(tmp_path):
         "**Tags:** bogus-tag\n",
     )
     runner = CliRunner()
+    # Scoped to the doc under test: bundled SOPs raise their own warnings.
     result = runner.invoke(
-        cli, ["validate", "--tag-warnings=off", "--root", str(tmp_path)]
+        cli, ["validate", "SOP-7013", "--tag-warnings=off", "--root", str(tmp_path)]
     )
     assert result.exit_code == 0
     assert "out-of-vocabulary" not in result.output
@@ -2844,8 +2854,10 @@ def test_validate_tag_warnings_detail(tmp_path):
         "**Tags:** bogus-tag\n",
     )
     runner = CliRunner()
+    # Scoped to the doc under test: bundled SOPs raise their own warnings.
     result = runner.invoke(
-        cli, ["validate", "--tag-warnings=detail", "--root", str(tmp_path)]
+        cli,
+        ["validate", "SOP-7014", "--tag-warnings=detail", "--root", str(tmp_path)],
     )
     assert result.exit_code == 0
     # Per-tag detail present in detail mode.
@@ -2865,8 +2877,9 @@ def test_validate_warn_untagged_sops_sop_with_tags_no_warning(tmp_path):
         "**Tags:** routing\n",
     )
     runner = CliRunner()
+    # Scoped to the doc under test: bundled SOPs raise their own warnings.
     result = runner.invoke(
-        cli, ["validate", "--warn-untagged-sops", "--root", str(tmp_path)]
+        cli, ["validate", "SOP-7015", "--warn-untagged-sops", "--root", str(tmp_path)]
     )
     assert result.exit_code == 0
     assert "no Tags" not in result.output
@@ -3680,3 +3693,376 @@ Do not use when not needed.
     assert "SOP missing required section: '## Why'" in section_match.group(1), (
         f"Missing-section error not under Second-Doc heading:\n{result.output}"
     )
+
+
+# -- Plan-ability warnings: SOP that yields no checklist steps ----------------
+#
+# `af plan` builds checklists from numbered `## Steps` lines. An SOP without
+# them produces an empty plan, so `af validate` warns (never errors) using the
+# same classifier the planner uses. These tests validate an explicit doc ID so
+# the summary line reflects only the document under test — bundled SOPs raise
+# their own plan-ability warnings.
+
+
+_NO_SECTION_WARNING = (
+    "SOP has no parser-visible Steps section — `af plan` yields an empty checklist"
+)
+_NO_NUMBERED_WARNING = (
+    "SOP has a Steps section with no numbered steps — "
+    "`af plan` yields an empty checklist"
+)
+
+_FULL_BODY = """## What Is It?
+
+A complete SOP.
+
+## Why
+
+This explains why.
+
+## When to Use
+
+Use when needed.
+
+## When NOT to Use
+
+Do not use when not needed.
+
+## Steps
+
+1. Step one.
+2. Step two."""
+
+
+def _prose_body(steps: str) -> str:
+    """_FULL_BODY with its numbered steps replaced by *steps*."""
+    head, _, _tail = _FULL_BODY.partition("## Steps")
+    return f"{head}## Steps\n\n{steps}"
+
+
+def test_validate_warns_when_steps_section_has_no_numbered_steps(tmp_path):
+    """Prose-only ## Steps: no issue, one warning, exit code stays 0."""
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    _write_sop_with_body(
+        rules_dir / "SOP-1000-SOP-Prose.md",
+        "1000",
+        _prose_body("TODO: fill in the numbered steps."),
+    )
+
+    result = CliRunner().invoke(cli, ["validate", "SOP-1000", "--root", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert _NO_NUMBERED_WARNING in result.output
+    assert "0 issues found, 1 warning." in result.output
+
+
+def test_validate_warns_when_steps_heading_is_not_parser_visible(tmp_path):
+    """A ## Steps heading that only exists inside a fenced block does not count.
+
+    The required-section regex sees the heading (so no error), but the fence
+    aware planner does not — exactly the shape of a SOP that ships its Steps
+    only inside a template.
+    """
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    _write_sop_with_body(
+        rules_dir / "SOP-1000-SOP-Fenced.md",
+        "1000",
+        _FULL_BODY.partition("## Steps")[0].rstrip()
+        + "\n\n```markdown\n## Steps\n1. Step one.\n```",
+    )
+
+    result = CliRunner().invoke(cli, ["validate", "SOP-1000", "--root", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert _NO_SECTION_WARNING in result.output
+    assert "SOP missing required section" not in result.output
+
+
+def test_validate_missing_steps_section_reports_error_and_warning(tmp_path):
+    """A PRJ/USR SOP without ## Steps keeps its error and gains the warning."""
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    _write_sop_with_body(
+        rules_dir / "SOP-1000-SOP-No-Steps.md",
+        "1000",
+        _FULL_BODY.partition("## Steps")[0].rstrip(),
+    )
+
+    result = CliRunner().invoke(cli, ["validate", "SOP-1000", "--root", str(tmp_path)])
+
+    assert result.exit_code == 1
+    assert "SOP missing required section: '## Steps'" in result.output
+    assert f"~ {_NO_SECTION_WARNING}" in result.output
+
+
+def test_validate_sop_with_numbered_steps_has_no_planability_warning(tmp_path):
+    """A plan-able SOP produces no warning."""
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    _write_sop_with_body(rules_dir / "SOP-1000-SOP-Complete.md", "1000", _FULL_BODY)
+
+    result = CliRunner().invoke(cli, ["validate", "SOP-1000", "--root", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "parser-visible" not in result.output
+    assert "no numbered steps" not in result.output
+
+
+def test_validate_deprecated_sop_without_steps_is_not_warned(tmp_path):
+    """A Deprecated stub is intentionally thin: no plan-ability warning."""
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    _write_sop_with_body(
+        rules_dir / "SOP-1000-SOP-Old.md",
+        "1000",
+        _FULL_BODY.partition("## Steps")[0].rstrip(),
+        status="Deprecated",
+    )
+
+    result = CliRunner().invoke(cli, ["validate", "SOP-1000", "--root", str(tmp_path)])
+
+    # The required-section error is unchanged; only the warning is suppressed.
+    assert result.exit_code == 1
+    assert "SOP missing required section: '## Steps'" in result.output
+    assert "parser-visible" not in result.output
+
+
+def test_validate_non_sop_documents_are_not_warned(tmp_path):
+    """REF/PRP/... documents are never planned, so never warned."""
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    (rules_dir / "TST-2000-REF-No-Steps.md").write_text(
+        "# REF-2000: No Steps\n\n"
+        "**Applies to:** Test\n"
+        "**Last updated:** 2026-03-14\n"
+        "**Last reviewed:** 2026-03-14\n"
+        "**Status:** Active\n\n---\n\n## What Is It?\n\nNo steps here.\n\n"
+        "---\n\n## Change History\n\n"
+        "| Date | Change | By |\n|------|--------|----|\n"
+        "| 2026-03-14 | Initial version | Test |\n"
+    )
+
+    result = CliRunner().invoke(cli, ["validate", "TST-2000", "--root", str(tmp_path)])
+
+    assert result.exit_code == 0
+    assert "0 issues found." in result.output
+    assert "parser-visible" not in result.output
+    assert "no numbered steps" not in result.output
+
+
+def test_validate_planability_warning_in_json(tmp_path):
+    """--json carries the warning on the document, `valid` stays true."""
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    _write_sop_with_body(
+        rules_dir / "SOP-1000-SOP-Prose.md",
+        "1000",
+        _prose_body("TODO: fill in the numbered steps."),
+    )
+
+    result = CliRunner().invoke(cli, ["validate", "--root", str(tmp_path), "--json"])
+
+    assert result.exit_code == 0
+    entry = next(
+        r for r in json.loads(result.output)["results"] if r["doc_id"] == "SOP-1000"
+    )
+    assert entry["valid"] is True
+    assert entry["warnings"] == [_NO_NUMBERED_WARNING]
+
+
+def test_validate_bundled_stepless_sop_warns_but_exits_0(sample_project, monkeypatch):
+    """Bundled SOPs are no longer silent: COR-1608 has no Steps section."""
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(cli, ["validate", "COR-1608", "--json"])
+
+    assert result.exit_code == 0
+    entry = json.loads(result.output)["results"][0]
+    assert entry["doc_id"] == "COR-1608"
+    assert _NO_SECTION_WARNING in entry["warnings"]
+
+
+def test_validate_bundled_deprecated_stub_is_not_warned(sample_project, monkeypatch):
+    """COR-1607 is a Deprecated stub: it must not raise plan-ability warnings."""
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(cli, ["validate", "COR-1607", "--json"])
+
+    assert result.exit_code == 0
+    entry = json.loads(result.output)["results"][0]
+    assert entry["warnings"] == []
+
+
+# -- Dangling references: cited ids that resolve to no document ---------------
+#
+# `Related`, `Depends on`, binding targets and free-text `PREFIX-ACID` mentions
+# are checked against the corpus. Only references whose prefix the corpus holds
+# are judged; an unknown prefix is an external reference. Warnings never change
+# the exit code.
+
+
+def _write_citing_doc(
+    rules_dir, acid, extra_metadata="", body_tail="See COR-1103 for routing.\n"
+):
+    """Write a valid SOP that cites other documents in metadata and body."""
+    content = f"""# SOP-{acid}: Citing SOP
+
+**Applies to:** All projects
+**Last updated:** 2026-06-14
+**Last reviewed:** 2026-06-14
+**Status:** Active
+{extra_metadata}---
+## What Is It?
+
+Test.
+
+## Why
+
+Test.
+
+## When to Use
+
+Test.
+
+## When NOT to Use
+
+Test.
+
+## Steps
+
+1. Test.
+
+{body_tail}
+---
+
+## Change History
+
+| Date | Change | By |
+|------|--------|----|
+| 2026-06-14 | Initial | Test |
+"""
+    (rules_dir / f"SOP-{acid}-SOP-Citing-SOP.md").write_text(content)
+
+
+def _rules(tmp_path):
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    return rules_dir
+
+
+def _validate_doc(acid, *options, tmp_path):
+    return CliRunner().invoke(
+        cli, ["validate", f"SOP-{acid}", *options, "--root", str(tmp_path)]
+    )
+
+
+def test_validate_warns_on_dangling_body_reference(tmp_path):
+    """A body mention of a known-prefix id that does not exist warns, exit 0."""
+    _write_citing_doc(_rules(tmp_path), "8001", body_tail="Migrated per COR-6001.\n")
+
+    result = _validate_doc("8001", tmp_path=tmp_path)
+
+    assert result.exit_code == 0
+    assert (
+        "~ Dangling reference 'COR-6001': not found in the corpus (cited in body)"
+        in result.output
+    )
+    assert "0 issues found, 1 warning." in result.output
+
+
+def test_validate_warns_on_dangling_related_reference(tmp_path):
+    """`Related:` is parsed; a missing target is reported with its field."""
+    _write_citing_doc(_rules(tmp_path), "8002", "**Related:** COR-1103, COR-2102\n")
+
+    result = _validate_doc("8002", tmp_path=tmp_path)
+
+    assert result.exit_code == 0
+    assert (
+        "~ Dangling reference 'COR-2102': not found in the corpus (cited in Related)"
+        in result.output
+    )
+    # The resolvable part of the same field is not reported.
+    assert "COR-1103" not in result.output
+
+
+def test_validate_dangling_reference_lists_every_source(tmp_path):
+    """A reference cited in a field and in the body names both, once."""
+    _write_citing_doc(
+        _rules(tmp_path),
+        "8003",
+        "**Depends on:** COR-7000\n",
+        body_tail="Blocked by COR-7000 until it exists.\n",
+    )
+
+    result = _validate_doc("8003", tmp_path=tmp_path)
+
+    assert result.output.count("Dangling reference 'COR-7000'") == 1
+    assert "cited in Depends on and body" in result.output
+
+
+def test_validate_ignores_references_to_unknown_prefixes(tmp_path):
+    """Other projects' and personal-layer ids are external, not dangling."""
+    _write_citing_doc(
+        _rules(tmp_path),
+        "8004",
+        "**Related:** BAB-1504, PRP-2230\n",
+        body_tail="Worked example: KIW-0710; USR note ALF-2205.\n",
+    )
+
+    result = _validate_doc("8004", tmp_path=tmp_path)
+
+    assert result.exit_code == 0
+    assert "Dangling reference" not in result.output
+    assert "0 issues found." in result.output
+
+
+def test_validate_dangling_reference_in_json(tmp_path):
+    _write_citing_doc(_rules(tmp_path), "8005", body_tail="Per COR-6001.\n")
+
+    result = _validate_doc("8005", "--json", tmp_path=tmp_path)
+
+    assert result.exit_code == 0
+    entry = json.loads(result.output)["results"][0]
+    assert entry["valid"] is True
+    assert entry["warnings"] == [
+        "Dangling reference 'COR-6001': not found in the corpus (cited in body)"
+    ]
+
+
+def test_validate_same_prefix_typo_is_dangling(tmp_path):
+    """A mistyped id in the project's own prefix is caught (prefix is known)."""
+    rules_dir = _rules(tmp_path)
+    _write_citing_doc(rules_dir, "8006", "**Related:** SOP-8999\n")
+
+    result = _validate_doc("8006", tmp_path=tmp_path)
+
+    assert "Dangling reference 'SOP-8999'" in result.output
+
+
+def test_validate_missing_binding_target_is_not_reported_twice(tmp_path):
+    """A missing Instantiates/Overlays target keeps its governance error only."""
+    _write_citing_doc(_rules(tmp_path), "8007", "**Overlays:** COR-9999\n")
+
+    result = _validate_doc("8007", tmp_path=tmp_path)
+
+    assert result.exit_code == 1
+    assert "Overlays target 'COR-9999' does not exist in PKG COR documents" in (
+        result.output
+    )
+    assert "Dangling reference" not in result.output
+
+
+def test_validate_bundled_corpus_has_no_dangling_references(tmp_path):
+    """The shipped bundle must pass its own dangling-reference check."""
+    result = CliRunner().invoke(cli, ["validate", "--root", str(tmp_path), "--json"])
+
+    assert result.exit_code == 0
+    dangling = [
+        warning
+        for entry in json.loads(result.output)["results"]
+        for warning in entry["warnings"]
+        if warning.startswith("Dangling reference")
+    ]
+    assert dangling == []

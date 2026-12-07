@@ -5,7 +5,13 @@ import pytest
 import tempfile
 from pathlib import Path
 
-from fx_alfred.core.scanner import LayerValidationError, scan_documents
+from fx_alfred.core.document import Document
+from fx_alfred.core.scanner import (
+    AmbiguousDocumentError,
+    LayerValidationError,
+    find_document,
+    scan_documents,
+)
 
 
 pytestmark = pytest.mark.integration
@@ -572,3 +578,92 @@ def test_scan_usr_doc_directory_field(tmp_path, monkeypatch):
     assert usr_doc.directory == ".alfred", (
         f"Expected directory='.alfred', got '{usr_doc.directory}'"
     )
+
+
+# ── Deterministic ordering of same-ACID documents ───────────────────────────
+#
+# Same-ACID documents used to keep filesystem ``readdir`` order, so an
+# ACID-only ambiguity listed its candidates in a different order on ext4
+# than on the filesystem the tests were written on.
+
+
+def _write_same_acid_pair(rules: Path, *, stw_first: bool) -> None:
+    """Create ABC-3411 and STW-3411 in the requested creation order."""
+    pair = [
+        ("STW-3411-SOP-Local.md", "STW-3411: Local"),
+        ("ABC-3411-SOP-Local.md", "ABC-3411: Local"),
+    ]
+    if not stw_first:
+        pair.reverse()
+    for filename, heading in pair:
+        (rules / filename).write_text(
+            f"# {heading}\n\n**Title:** {heading}\n\n---\n\nbody\n",
+            encoding="utf-8",
+        )
+
+
+@pytest.mark.parametrize("stw_first", [True, False])
+def test_scan_orders_same_acid_by_prefix(tmp_path, monkeypatch, stw_first):
+    """Same-ACID documents sort by prefix regardless of creation order."""
+    fake_home = tmp_path / "home"
+    fake_home.mkdir()
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: fake_home))
+    project = tmp_path / "project"
+    rules = project / "rules"
+    rules.mkdir(parents=True)
+    _write_same_acid_pair(rules, stw_first=stw_first)
+
+    docs = scan_documents(project)
+
+    same_acid = [d.prefix for d in docs if d.acid == "3411"]
+    assert same_acid == ["ABC", "STW"], (
+        f"same-ACID documents must sort by prefix, got {same_acid}"
+    )
+
+
+def _doc(prefix: str, title: str, base_path: Path | None = None) -> Document:
+    return Document(
+        prefix=prefix,
+        acid="3411",
+        type_code="SOP",
+        title=title,
+        directory="rules",
+        source="prj",
+        base_path=base_path,
+    )
+
+
+def test_find_document_lists_ambiguous_matches_by_prefix():
+    """Ambiguity candidates come back prefix-sorted, whatever the input order."""
+    stw_first = [_doc("STW", "Local"), _doc("ABC", "Local")]
+
+    with pytest.raises(AmbiguousDocumentError) as exc_info:
+        find_document(stw_first, "3411")
+
+    assert [d.prefix for d in exc_info.value.matches] == ["ABC", "STW"]
+    assert "Multiple matches: ABC-3411, STW-3411" in str(exc_info.value)
+
+
+def test_find_document_breaks_filename_ties_deterministically(tmp_path):
+    """Equal prefix+ACID (cross-project) falls back to filename, then path."""
+    zed = _doc("STW", "Zed", tmp_path / "a")
+    alpha = _doc("STW", "Alpha", tmp_path / "b")
+    shared_alpha = _doc("STW", "Alpha", tmp_path / "c")
+
+    with pytest.raises(AmbiguousDocumentError) as exc_info:
+        find_document([zed, shared_alpha, alpha], "3411")
+
+    assert [d.title for d in exc_info.value.matches] == ["Alpha", "Alpha", "Zed"]
+    # Same filename: the deeper tie-breaker is the base path.
+    assert [d.base_path for d in exc_info.value.matches[:2]] == [
+        tmp_path / "b",
+        tmp_path / "c",
+    ]
+
+
+def test_find_document_unambiguous_lookup_unaffected(tmp_path):
+    """A unique ACID still resolves to the single match."""
+    only = _doc("STW", "Local", tmp_path)
+
+    assert find_document([only], "3411") is only
+    assert find_document([only], "STW-3411") is only
