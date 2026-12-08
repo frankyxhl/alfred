@@ -15,9 +15,8 @@ import click
 
 from fx_alfred.commands._helpers import atomic_write, find_or_fail, scan_or_fail
 from fx_alfred.context import get_root, root_option
+from fx_alfred.core.corpus import CorpusEntry, load_corpus_with_skips
 from fx_alfred.core.document import Document
-from fx_alfred.core.parser import ParsedDocument, parse_metadata, parse_tags
-from fx_alfred.core.routing import document_status, is_routing_document
 from fx_alfred.core.source import SOURCE_ORDER
 
 _DEFAULT_TYPES = frozenset({"SOP", "REF"})
@@ -51,54 +50,19 @@ type). Positional IDs bypass all filters and gates.
 """
 
 
-@dataclass(frozen=True)
-class _ExportDoc:
-    doc: Document
-    parsed: ParsedDocument
-    content: str
-    status: str | None
-    is_routing: bool
-
-    @property
-    def doc_id(self) -> str:
-        return f"{self.doc.prefix}-{self.doc.acid}"
-
-
 def _load_corpus(
     docs: list[Document],
-) -> tuple[dict[str, _ExportDoc], list[tuple[Document, str]]]:
-    """Read + parse every document exactly once (PRP behavior: single-read
-    cache). Unreadable/malformed documents are skipped with a reason; the
-    Document is kept alongside so relevance to the user's request can be
-    judged later (codex PR #201 P2 #3)."""
-    loaded: dict[str, _ExportDoc] = {}
-    skipped: list[tuple[Document, str]] = []
-    for doc in docs:
-        doc_id = f"{doc.prefix}-{doc.acid}"
-        try:
-            content = doc.resolve_resource().read_text(encoding="utf-8")
-            parsed = parse_metadata(content)
-        # Deliberately broad: mirrors Document.tags' swallowing semantics
-        # (PRP behavior 5) — OSError, MalformedDocumentError, UnicodeDecodeError
-        # and Traversable failures all become skip-with-warning entries.
-        except Exception as exc:
-            skipped.append((doc, f"{doc_id}: {type(exc).__name__}: {exc}"))
-            continue
-        loaded[doc_id] = _ExportDoc(
-            doc=doc,
-            parsed=parsed,
-            content=content,
-            status=document_status(parsed),
-            is_routing=is_routing_document(doc, parsed),
-        )
+) -> tuple[dict[str, CorpusEntry], list[tuple[Document, str]]]:
+    """Read + parse every document exactly once via the shared corpus loader.
+
+    Unreadable/malformed documents are skipped with a reason; the Document is
+    kept alongside so relevance to the user's request can be judged later
+    (codex PR #201 P2 #3).
+    """
+    entries, skips = load_corpus_with_skips(docs)
+    loaded = {entry.doc_id: entry for entry in entries}
+    skipped = [(skip.doc, skip.reason) for skip in skips]
     return loaded, skipped
-
-
-def _doc_tags(entry: _ExportDoc) -> list[str]:
-    """Tags from the cached parse (mirrors Document.tags semantics
-    without a second file read)."""
-    field = next((mf for mf in entry.parsed.metadata_fields if mf.key == "Tags"), None)
-    return parse_tags(field.value) if field else []
 
 
 def _derive_type_gate(
@@ -142,7 +106,7 @@ def _skip_is_relevant(
 
 
 def _select_documents(
-    loaded: dict[str, _ExportDoc],
+    loaded: dict[str, CorpusEntry],
     docs: list[Document],
     ids: tuple[str, ...],
     type_filters: tuple[str, ...],
@@ -151,10 +115,10 @@ def _select_documents(
     tag_filter: str | None,
     status_filter: str | None,
     include_all: bool,
-) -> list[_ExportDoc]:
+) -> list[CorpusEntry]:
     """Selection algebra per PRP behavior 1: (positional ∪ filtered pool),
     de-duplicated; positional IDs bypass every gate."""
-    selected: dict[str, _ExportDoc] = {}
+    selected: dict[str, CorpusEntry] = {}
 
     # Positional IDs — resolved like af plan, dedupe keeping first. An ID
     # whose document failed to load is called out specifically (it already
@@ -206,17 +170,17 @@ def _select_documents(
             # Repeatable --source: OR within the dimension (CHG-2304).
             if source_filters and doc.source not in {s.lower() for s in source_filters}:
                 continue
-            if tag_filter is not None and tag_filter.lower() not in _doc_tags(entry):
+            if tag_filter is not None and tag_filter.lower() not in entry.tags:
                 continue
             selected[doc_id] = entry
     return list(selected.values())
 
 
-def _order_documents(selected: list[_ExportDoc]) -> list[_ExportDoc]:
+def _order_documents(selected: list[CorpusEntry]) -> list[CorpusEntry]:
     """Routing-first ordering per PRP behavior 2: at most one Active
     routing doc per layer (lowest ACID — guide semantics), PKG→USR→PRJ,
     then everything else in scanner order."""
-    routing_block: list[_ExportDoc] = []
+    routing_block: list[CorpusEntry] = []
     for source in SOURCE_ORDER:
         candidates = sorted(
             (
@@ -275,7 +239,7 @@ def _version() -> str:
         return "unknown"
 
 
-def _contents_line(entry: _ExportDoc) -> str:
+def _contents_line(entry: CorpusEntry) -> str:
     return (
         f"{entry.doc_id}  {entry.doc.type_code}  {entry.doc.source.upper()}  "
         f"{entry.status or '-'}  {entry.doc.title}"
@@ -286,7 +250,7 @@ def _file_contents_line(f: _IncludedFile) -> str:
     return f"{f.relpath}  FILE  -  -  {f.relpath}"
 
 
-def _render_export(ordered: list[_ExportDoc], files: list[_IncludedFile]) -> str:
+def _render_export(ordered: list[CorpusEntry], files: list[_IncludedFile]) -> str:
     counts = {s: 0 for s in SOURCE_ORDER}
     for entry in ordered:
         counts[entry.doc.source] += 1
@@ -321,7 +285,7 @@ def _render_export(ordered: list[_ExportDoc], files: list[_IncludedFile]) -> str
 
 
 def _emit_summary(
-    ordered: list[_ExportDoc], skipped: list[str], files: list[_IncludedFile]
+    ordered: list[CorpusEntry], skipped: list[str], files: list[_IncludedFile]
 ) -> None:
     counts = {s: 0 for s in SOURCE_ORDER}
     words = 0

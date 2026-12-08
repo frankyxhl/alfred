@@ -3,11 +3,11 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from fx_alfred.core.corpus import CorpusEntry, load_corpus, load_entry
 from fx_alfred.core.document import Document
 from fx_alfred.core.parser import (
     MalformedDocumentError,
     ParsedDocument,
-    parse_metadata,
     parse_tags,
 )
 from fx_alfred.core.schema import TASK_TAGS
@@ -31,37 +31,9 @@ def is_skill_doc(doc: Document) -> bool:
     return doc.type_code in _SKILL_TYPES and "skill" in doc.tags
 
 
-def _read_content(doc: Document) -> str:
-    return doc.resolve_resource().read_text(encoding="utf-8")
-
-
-def _parsed(doc: Document) -> ParsedDocument | None:
-    """Read + parse a doc's metadata once. None if unreadable/malformed.
-
-    Callers that need multiple fields (task tags, body, ...) from the same
-    doc should call this once and reuse the result, instead of each field
-    accessor re-reading and re-parsing the file from scratch.
-    """
-    try:
-        return parse_metadata(_read_content(doc))
-    except (OSError, MalformedDocumentError):
-        return None
-
-
-def _field_value(parsed: ParsedDocument | None, field: str) -> str | None:
-    if parsed is None:
-        return None
-    field_map = {mf.key: mf.value for mf in parsed.metadata_fields}
-    return field_map.get(field)
-
-
 def task_tags(parsed: ParsedDocument | None) -> list[str]:
-    raw = _field_value(parsed, TASK_TAGS)
+    raw = parsed.field(TASK_TAGS) if parsed is not None else None
     return parse_tags(raw) if raw else []
-
-
-def _body(parsed: ParsedDocument | None) -> str:
-    return parsed.body if parsed is not None else ""
 
 
 def _source(doc: Document) -> dict[str, str]:
@@ -76,7 +48,18 @@ def skill_metadata(
     doc: Document, parsed: ParsedDocument | None = None
 ) -> dict[str, Any]:
     if parsed is None:
-        parsed = _parsed(doc)
+        try:
+            entry = load_entry(doc)
+        except (OSError, ValueError, MalformedDocumentError):
+            tags: list[str] = []
+            t_tags: list[str] = []
+        else:
+            tags = list(entry.tags)
+            t_tags = list(entry.task_tags)
+    else:
+        raw_tags = parsed.field("Tags")
+        tags = parse_tags(raw_tags) if raw_tags else []
+        t_tags = task_tags(parsed)
     return {
         "id": doc_id(doc),
         "prefix": doc.prefix,
@@ -84,8 +67,8 @@ def skill_metadata(
         "type_code": doc.type_code,
         "title": doc.title,
         "source": _source(doc),
-        "tags": doc.tags,
-        "task_tags": task_tags(parsed),
+        "tags": tags,
+        "task_tags": t_tags,
     }
 
 
@@ -108,19 +91,15 @@ def _slug(text: str) -> str:
     return _normalize(text).replace(" ", "-")
 
 
-def _score_skill(
-    doc: Document, task: str, parsed: ParsedDocument | None = None
-) -> tuple[int, list[str]]:
-    if parsed is None:
-        parsed = _parsed(doc)
+def _score_entry(entry: CorpusEntry, task: str) -> tuple[int, list[str]]:
     score = 0
     reasons: list[str] = []
     tokens = _tokenize(task)
 
-    task_tag_set = set(task_tags(parsed))
-    tag_set = set(doc.tags)
-    title_tokens = set(_tokenize(doc.title))
-    body_tokens = set(_tokenize(_body(parsed)))
+    task_tag_set = set(entry.task_tags)
+    tag_set = set(entry.tags)
+    title_tokens = set(_tokenize(entry.doc.title))
+    body_tokens = set(_tokenize(entry.parsed.body))
 
     for token in tokens:
         if token in task_tag_set:
@@ -145,16 +124,21 @@ def list_skills(
 ) -> list[dict[str, Any]]:
     """Return skill metadata, optionally scored against a task description."""
     layer_filter = layer.lower()
-    skills = [doc for doc in docs if is_skill_doc(doc)]
-    if layer_filter != "all":
-        skills = [doc for doc in skills if doc.source == layer_filter]
+    candidates = [
+        doc
+        for doc in docs
+        if doc.type_code in _SKILL_TYPES
+        and (layer_filter == "all" or doc.source == layer_filter)
+    ]
+    skill_entries = [
+        entry for entry in load_corpus(candidates) if "skill" in entry.tags
+    ]
 
     results: list[dict[str, Any]] = []
-    for doc in skills:
-        parsed = _parsed(doc)
-        item = skill_metadata(doc, parsed)
+    for entry in skill_entries:
+        item = skill_metadata(entry.doc, entry.parsed)
         if task:
-            score, reasons = _score_skill(doc, task, parsed)
+            score, reasons = _score_entry(entry, task)
             if score <= 0:
                 continue
             item["score"] = score
@@ -177,31 +161,34 @@ def list_skills(
 
 def read_skill(docs: list[Document], identifier: str) -> tuple[Document, str]:
     """Resolve and read one skill document."""
-    skills = [doc for doc in docs if is_skill_doc(doc)]
+    candidates = [doc for doc in docs if doc.type_code in _SKILL_TYPES]
+    skill_entries = [
+        entry for entry in load_corpus(candidates) if "skill" in entry.tags
+    ]
     identifier_norm = identifier.strip()
     identifier_upper = identifier_norm.upper()
     identifier_title = _normalize(identifier_norm)
     identifier_slug = _slug(identifier_norm)
 
     if "-" in identifier_norm and re.match(r"^[A-Za-z]{3}-\d{4}$", identifier_norm):
-        matches = [doc for doc in skills if doc_id(doc).upper() == identifier_upper]
+        matches = [e for e in skill_entries if e.doc_id.upper() == identifier_upper]
     elif re.match(r"^\d{4}$", identifier_norm):
-        matches = [doc for doc in skills if doc.acid == identifier_norm]
+        matches = [e for e in skill_entries if e.doc.acid == identifier_norm]
     else:
         matches = [
-            doc
-            for doc in skills
-            if _normalize(doc.title) == identifier_title
-            or _slug(doc.title) == identifier_slug
+            e
+            for e in skill_entries
+            if _normalize(e.doc.title) == identifier_title
+            or _slug(e.doc.title) == identifier_slug
         ]
 
     if not matches:
         raise SkillLookupError(f"No skill found: {identifier}")
     if len(matches) > 1:
-        options = ", ".join(doc_id(doc) for doc in matches)
+        options = ", ".join(e.doc_id for e in matches)
         raise SkillLookupError(
             f"Ambiguous skill identifier {identifier}. Multiple matches: {options}."
         )
 
-    doc = matches[0]
-    return doc, _read_content(doc)
+    entry = matches[0]
+    return entry.doc, entry.content

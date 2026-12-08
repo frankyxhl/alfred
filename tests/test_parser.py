@@ -365,6 +365,36 @@ def test_parse_metadata_history_row_retains_all_cells():
     assert row.raw_line == "| 2026-01-01 | Initial version | Alice | GLM | PR #260 |"
 
 
+# --- ParsedDocument.field() ---
+
+
+def test_parsed_document_field_returns_matching_value_or_none():
+    content = (
+        "# SOP-9010: Field Lookup\n\n"
+        "**Applies to:** All projects\n"
+        "- **Status:** Active\n"
+        "**Empty:**\n\n"
+        "---\n\n"
+        "Body.\n"
+    )
+    parsed = parse_metadata(content)
+
+    assert parsed.field("Applies to") == "All projects"
+    assert parsed.field("Status") == "Active"
+    assert parsed.field("Empty") == ""
+    assert parsed.field("status") is None
+    assert parsed.field("Missing") is None
+
+
+def test_parsed_document_field_returns_first_value_on_duplicate_keys():
+    content = (
+        "# SOP-9011: Duplicate Keys\n\n**Status:** Draft\n**Status:** Active\n\n---\n"
+    )
+    parsed = parse_metadata(content)
+
+    assert parsed.field("Status") == "Draft"
+
+
 def test_render_document_preserves_aligned_history_rows_verbatim():
     """render_document must round-trip aligned history table rows byte-for-byte.
 

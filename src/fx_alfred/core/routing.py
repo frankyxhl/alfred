@@ -35,20 +35,13 @@ _CONTINUEABLE = (_ITEM, _STEPS)
 
 def document_status(parsed: ParsedDocument) -> str | None:
     """Return the document's ``Status:`` metadata value, or None."""
-    return next((mf.value for mf in parsed.metadata_fields if mf.key == "Status"), None)
+    return parsed.field("Status")
 
 
 def is_routing_document(doc: Document, parsed: ParsedDocument) -> bool:
     """True when the document is a routing document (role metadata first,
     filename pattern fallback — same precedence as `af guide`)."""
-    role = next(
-        (
-            mf.value
-            for mf in parsed.metadata_fields
-            if mf.key == ROUTING_ROLE_METADATA_KEY
-        ),
-        None,
-    )
+    role = parsed.field(ROUTING_ROLE_METADATA_KEY)
     return role == ROUTING_ROLE_VALUE or ROUTING_FILENAME_PATTERN in doc.filename
 
 
