@@ -186,18 +186,18 @@ def test_no_template_still_catches_tbd(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# AC: COR-1501 pointer on FAIL (text mode only)
+# AC: blueprint pointer on FAIL (text mode only)
 # ---------------------------------------------------------------------------
 
 
-def test_fail_prints_cor1501_pointer(tmp_path):
+def test_fail_prints_blueprint_pointer(tmp_path):
     root = _make_root(tmp_path)
     result = _run(tmp_path, "## Work Type\nx\n", root)
     assert result.exit_code == 1
-    assert "COR-1501" in result.output
+    assert "blueprint.md" in result.output
 
 
-def test_json_has_no_cor1501_pointer_text(tmp_path):
+def test_json_has_no_blueprint_pointer_text(tmp_path):
     root = _make_root(tmp_path)
     result = _run(tmp_path, "## Work Type\nx\n", root, "--json")
     # JSON mode must stay machine-parseable: no prose pointer, no ✗ glyphs
@@ -207,19 +207,28 @@ def test_json_has_no_cor1501_pointer_text(tmp_path):
 
 
 def test_tbd_only_fail_has_no_pointer(tmp_path):
-    """AC#4: a TBD-only FAIL (no structural violation) prints no COR-1501
+    """AC#4: a TBD-only FAIL (no structural violation) prints no blueprint
     pointer — keeps text output byte-for-byte identical to pre-#219."""
     root = _make_root(tmp_path, with_template=False)
     result = _run(tmp_path, "implementer chooses the lib\n", root)
     assert result.exit_code == 1
-    assert "COR-1501" not in result.output
+    assert "blueprint.md" not in result.output
+
+
+def test_pointer_names_the_repo_template_not_a_bundled_sop(tmp_path):
+    """The structural pointer is neutral: no bundled COR document is cited."""
+    root = _make_root(tmp_path)
+    result = _run(tmp_path, "## Work Type\nx\n", root)
+    assert result.exit_code == 1
+    assert "COR-" not in result.output
+    assert ".github/ISSUE_TEMPLATE/blueprint.md" in result.output
 
 
 def test_structural_fail_with_tbd_still_prints_pointer(tmp_path):
     """A mixed fail (structural + TBD) still prints the pointer."""
     root = _make_root(tmp_path)
     result = _run(tmp_path, "## Work Type\nimplementer chooses\n", root)
-    assert "COR-1501" in result.output
+    assert "blueprint.md" in result.output
 
 
 # ---------------------------------------------------------------------------
@@ -284,7 +293,7 @@ def test_autodiscovery_without_root_flag(tmp_path, monkeypatch):
     runner = CliRunner()
     result = runner.invoke(cli, ["issue", "lint", str(body)])
     assert result.exit_code == 1
-    assert "COR-1501" in result.output
+    assert "blueprint.md" in result.output
 
 
 def test_template_found_from_subdirectory(tmp_path, monkeypatch):
@@ -300,7 +309,7 @@ def test_template_found_from_subdirectory(tmp_path, monkeypatch):
     runner = CliRunner()
     result = runner.invoke(cli, ["issue", "lint", str(body)])  # no --root
     assert result.exit_code == 1
-    assert "COR-1501" in result.output
+    assert "blueprint.md" in result.output
 
 
 def test_walk_up_stops_at_repo_boundary(tmp_path, monkeypatch):
@@ -356,7 +365,7 @@ def test_external_body_uses_cwd_repo_template(tmp_path, monkeypatch):
     runner = CliRunner()
     result = runner.invoke(cli, ["issue", "lint", str(body)])  # no --root
     assert result.exit_code == 1
-    assert "COR-1501" in result.output
+    assert "blueprint.md" in result.output
 
 
 def test_repo_root_with_git_and_template_still_found(tmp_path, monkeypatch):
@@ -372,7 +381,7 @@ def test_repo_root_with_git_and_template_still_found(tmp_path, monkeypatch):
     runner = CliRunner()
     result = runner.invoke(cli, ["issue", "lint", str(body)])  # no --root
     assert result.exit_code == 1
-    assert "COR-1501" in result.output
+    assert "blueprint.md" in result.output
 
 
 # ---------------------------------------------------------------------------

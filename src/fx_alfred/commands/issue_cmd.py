@@ -11,7 +11,7 @@ from fx_alfred.commands._helpers import emit_json
 from fx_alfred.context import root_option
 from fx_alfred.core.parser import extract_section, iter_lines_with_fence_state
 
-# Phase 1: TBD-phrase rule (same list as COR-1506 §Hard Cap Trigger B).
+# TBD-phrase rule (same list as COR-1506 §Hard Cap Trigger B).
 # Order is significant — when two phrases appear on the same line, the one
 # earlier in this list is reported first.
 TBD_PHRASES = [
@@ -23,13 +23,13 @@ TBD_PHRASES = [
 ]
 
 # Blueprint structural check (issue #219). The required-section contract is the
-# repo's own Iterwheel Blueprint template — NOT hardcoded here, because af ships
-# to many repos. COR-1501 names this file as the source of truth.
+# invoking repo's own issue template — NOT hardcoded here, because af ships to
+# many repos. The template found in that repo is the source of truth.
 BLUEPRINT_REL = Path(".github") / "ISSUE_TEMPLATE" / "blueprint.md"
 ACCEPTANCE_CRITERIA = "Acceptance Criteria"
-COR_1501_POINTER = (
-    "See COR-1501 (Create GitHub Issue) for the required blueprint structure."
-)
+# Printed on a structural FAIL in text mode. It names the file that holds the
+# required structure instead of describing a SOP the operator must read first.
+BLUEPRINT_POINTER = f"See {BLUEPRINT_REL.as_posix()} for the required structure."
 
 
 def _check_tbd_phrases(text: str) -> list[dict]:
@@ -170,7 +170,7 @@ def issue_cmd() -> None:
 def lint_cmd(ctx: click.Context, body_file: str, as_json: bool) -> None:
     """Lint a GitHub issue body for known anti-patterns.
 
-    Checks (1) TBD-after-PR-review phrases and (2) the COR-1501 blueprint
+    Checks (1) TBD-after-PR-review phrases and (2) the blueprint
     structure — required ``## `` sections and a checkbox under
     ``## Acceptance Criteria`` — derived from the repo's own
     ``.github/ISSUE_TEMPLATE/blueprint.md``. The template is searched from the
@@ -184,7 +184,7 @@ def lint_cmd(ctx: click.Context, body_file: str, as_json: bool) -> None:
 
     Violation ordering: blueprint-structure violations (``missing-section``,
     ``no-acceptance-criteria``; ``line: 0``) come first, then TBD-phrases by
-    line. The COR-1501 pointer is printed only when a structural violation is
+    line. The blueprint pointer is printed only when a structural violation is
     present, so TBD-only output is identical to the pre-#219 behavior.
     """
     if body_file == "-":
@@ -224,7 +224,7 @@ def lint_cmd(ctx: click.Context, body_file: str, as_json: bool) -> None:
             # Pointer only for structural fails — keeps TBD-only output
             # byte-for-byte identical to pre-#219 behavior (AC#4).
             if structural:
-                click.echo(COR_1501_POINTER)
+                click.echo(BLUEPRINT_POINTER)
         else:
             click.echo("Lint result: PASS (0 violations)")
 

@@ -11,6 +11,7 @@ import pytest
 from fx_alfred.core.preferences import (
     PreferencesError,
     add_custom_tags,
+    load_bool_preference,
     load_custom_tags,
     preferences_path,
     remove_custom_tags,
@@ -278,3 +279,53 @@ def test_atomic_write_new_file_respects_umask():
         assert "test-tag" in prefs.read_text()
     finally:
         os.umask(old_umask)
+
+
+# ── load_bool_preference (ceremony opt-in, af plan) ─────────────────────────
+
+
+def _write_preferences(text: str) -> None:
+    prefs = preferences_path()
+    prefs.parent.mkdir(parents=True, exist_ok=True)
+    prefs.write_text(text, encoding="utf-8")
+
+
+def test_load_bool_preference_defaults_when_file_missing():
+    assert not preferences_path().exists()
+    assert load_bool_preference("ceremony") is False
+
+
+def test_load_bool_preference_defaults_when_key_absent():
+    _write_preferences("starred_docs: []\n")
+    assert load_bool_preference("ceremony") is False
+
+
+@pytest.mark.parametrize(("literal", "expected"), [("true", True), ("false", False)])
+def test_load_bool_preference_reads_yaml_booleans(literal, expected):
+    _write_preferences(f"starred_docs: []\nceremony: {literal}\n")
+    assert load_bool_preference("ceremony") is expected
+
+
+def test_load_bool_preference_honours_an_explicit_default():
+    assert load_bool_preference("ceremony", default=True) is True
+
+
+@pytest.mark.parametrize("literal", ['"sometimes"', "1", "[]"])
+def test_load_bool_preference_rejects_non_boolean_values(literal):
+    """Anything but a YAML boolean is a schema error naming the key."""
+    _write_preferences(f"ceremony: {literal}\n")
+    with pytest.raises(PreferencesError, match="ceremony"):
+        load_bool_preference("ceremony")
+
+
+def test_load_bool_preference_treats_null_as_not_set():
+    """Same leniency as starred_docs / custom_tags: an empty value is absent."""
+    _write_preferences("ceremony:\n")
+    assert load_bool_preference("ceremony") is False
+    assert load_bool_preference("ceremony", default=True) is True
+
+
+def test_load_bool_preference_propagates_malformed_yaml_error():
+    _write_preferences("ceremony: [unclosed\n")
+    with pytest.raises(PreferencesError):
+        load_bool_preference("ceremony")

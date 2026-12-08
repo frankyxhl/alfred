@@ -1,51 +1,40 @@
-"""Show suggested prompts for agent configuration."""
+"""Show a neutral bootstrap prompt for agent configuration."""
 
 import click
 
 _SETUP_TEXT = """\
-# Alfred Workflow Setup
+# Alfred Setup
 
-Add ONE of the following to your agent's instruction file
-(CLAUDE.md, agent.md, system prompt, etc.):
+Add the following to your agent's instruction file
+(CLAUDE.md, AGENTS.md, system prompt, etc.):
 
-## Option A: Minimal
+## Suggested prompt
 
-At session start, run COR-1208 (Session Startup Sanity Check: pwd, git status --short --branch, git log -5, project smoke test, load tracker per COR-1201, surface anomalies).
-Then run `af guide` to see routing.
-Before every task, run `af plan <SOP_IDs>` and follow the output.
-Declare the active SOP per COR-1402 as the first line of EVERY reply (use the no-formal-SOP form `📋 COR-1402 Declare Active Process → no formal task SOP` when none applies).
+This project uses the Alfred document system (the `af` CLI). Work from its
+documents instead of improvising:
 
-## Option B: With routing
+- At the start of a session, run `af guide` and follow the routing it prints
+  (bundled SOPs, your own documents, then the project's).
+- Run `af list` to see what exists and `af read <PREFIX-ACID>` to read a
+  document when a task needs it. Read on demand, not everything upfront.
+- When a routed SOP has steps, `af plan <SOP_IDs>` prints a checklist to
+  work through.
+- Run `af validate` after creating or editing documents.
 
-At session start:
-1. Run COR-1208 (Session Startup Sanity Check: pwd, git status --short --branch, git log -5, smoke test, load tracker, surface anomalies — stop until operator acknowledges any anomalies)
-2. Run `af guide --root <project-root>` to see routing (PKG → USR → PRJ)
+## Commands
 
-Before every task:
-3. From the decision tree, identify which SOPs apply
-4. Run `af plan <SOP_IDs>` to generate workflow instructions
-5. Declare the active SOP per COR-1402 as the first line of every reply (use the no-formal-SOP form when none applies)
-6. Follow each step. At every SOP transition, declare the new active SOP.
-7. Do not skip review gates.
+  af guide               Routing for the current session
+  af list                Every document across the PKG, USR and PRJ layers
+  af read <ID>           Read a document by PREFIX-ACID
+  af plan <SOP_IDs>      Checklist from one or more SOPs
+  af search <pattern>    Find documents by content
+  af validate            Check document structure
 
-## Option C: Full (recommended)
+## Customising
 
-At session start:
-1. Run COR-1208 (Session Startup Sanity Check: pwd, git status --short --branch, git log -5, smoke test, load tracker per COR-1201, surface anomalies — stop until operator acknowledges any anomalies)
-2. Run `af guide --root <project-root>` to see routing (PKG → USR → PRJ)
-
-Before every task:
-3. From the decision tree, identify which SOPs apply to this task
-4. Run `af plan <SOP_IDs>` to generate step-by-step workflow
-5. Declare the active SOP per COR-1402 as the first line of every reply (use the no-formal-SOP form when none applies)
-6. Follow each step. At every SOP transition, declare the new active SOP.
-7. Do not commit code without completing review steps
-8. When task is done, confirm which SOPs were used and use the plan output as completion checklist
-
-COR-1208 = first action of every active session (state-recovery ritual; wraps COR-1201 as step 4).
-af guide = once per session (routing context).
-af plan  = before EVERY task (checklist from SOPs).
-COR-1402 = open EVERY reply with the active-process line (use `📋 COR-1402 Declare Active Process → no formal task SOP` when none applies); re-declare at every transition; confirm at completion.
+Process rules live in documents, not in this prompt. Put project-specific
+routing in a routing document (`af read COR-1004`) and personal rules in
+`~/.alfred/`.
 """
 
 

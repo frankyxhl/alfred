@@ -980,7 +980,9 @@ This is a PRP with no SOP sections.
 """
     (rules_dir / "PRP-2000-PRP-Minimal.md").write_text(content)
     runner = CliRunner()
-    result = runner.invoke(cli, ["validate", "--root", str(tmp_path)])
+    # Scoped to the document under test: bundled SOPs raise their own
+    # section warnings, which would satisfy the negative assertion by accident.
+    result = runner.invoke(cli, ["validate", "PRP-2000", "--root", str(tmp_path)])
     assert result.exit_code == 0
     assert "SOP missing" not in result.output
 
@@ -2720,9 +2722,9 @@ def test_validate_out_of_vocab_tag_emits_warning_exit_0(tmp_path):
     # Scoped to the doc under test: bundled SOPs raise their own warnings.
     result = runner.invoke(cli, ["validate", "SOP-7002", "--root", str(tmp_path)])
     assert result.exit_code == 0
-    # Summary line present, FXA-2315 cited.
+    # Summary line present, wording neutral (no repo-specific SOP pointer).
     assert "1 out-of-vocabulary tag instance" in result.output
-    assert "FXA-2315" in result.output
+    assert "FXA-2315" not in result.output
     assert "1 warning" in result.output
     # Per-tag detail NOT printed in default (summary) mode.
     assert "out-of-vocabulary tag 'bogus-tag'" not in result.output
@@ -2817,7 +2819,7 @@ def test_validate_multiple_out_of_vocab_tags_summary_count(tmp_path):
     result = runner.invoke(cli, ["validate", "--root", str(tmp_path)])
     assert result.exit_code == 0
     assert "2 out-of-vocabulary tag instances across 2 documents" in result.output
-    assert "FXA-2315" in result.output
+    assert "FXA-2315" not in result.output
     # Per-tag detail suppressed in summary mode.
     assert "bogus-one" not in result.output
     assert "bogus-two" not in result.output
@@ -2862,7 +2864,7 @@ def test_validate_tag_warnings_detail(tmp_path):
     assert result.exit_code == 0
     # Per-tag detail present in detail mode.
     assert "out-of-vocabulary tag 'bogus-tag'" in result.output
-    assert "FXA-2315" in result.output
+    assert "FXA-2315" not in result.output
     assert "1 warning" in result.output
 
 
@@ -4066,3 +4068,96 @@ def test_validate_bundled_corpus_has_no_dangling_references(tmp_path):
         if warning.startswith("Dangling reference")
     ]
     assert dangling == []
+
+
+def test_validate_help_and_warnings_cite_no_repo_specific_document(tmp_path):
+    """Downstream repos do not carry FXA-* documents: never point at them."""
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    _write_sop_doc(
+        rules_dir / "SOP-7017-SOP-BadTag.md",
+        "SOP",
+        "7017",
+        "**Tags:** bogus-tag\n",
+    )
+
+    help_result = CliRunner().invoke(cli, ["validate", "--help"])
+    detail_result = CliRunner().invoke(
+        cli,
+        ["validate", "SOP-7017", "--tag-warnings=detail", "--root", str(tmp_path)],
+    )
+    summary_result = CliRunner().invoke(
+        cli, ["validate", "SOP-7017", "--root", str(tmp_path)]
+    )
+
+    # Warnings carry no repo-specific pointer; neither do the option
+    # descriptions (the epilog's usage examples are out of scope).
+    assert "FXA-" not in detail_result.output, detail_result.output
+    assert "FXA-" not in summary_result.output, summary_result.output
+    assert "(FXA-2315)" not in help_result.output
+    # The actionable hint survives the rewording.
+    assert "af tag vocab add bogus-tag" in detail_result.output
+    assert "use --tag-warnings=detail for specifics" in summary_result.output
+
+
+# -- Bundled section contract: PKG findings are warnings ----------------------
+#
+# A missing SOP section is an error for USR/PRJ authors, who fix it before
+# shipping. The bundled PKG layer can only be fixed upstream, so the same
+# findings are reported as warnings that never change the exit code. A
+# Deprecated stub is thin by design and exempt.
+
+
+def test_validate_warns_when_bundled_sop_lacks_a_required_section(
+    sample_project, monkeypatch
+):
+    """COR-1608 ships none of the narrative sections: warned, still valid."""
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(cli, ["validate", "COR-1608", "--json"])
+
+    assert result.exit_code == 0
+    entry = json.loads(result.output)["results"][0]
+    assert entry["errors"] == []
+    assert entry["valid"] is True
+    for section in ("## Why", "## When to Use", "## When NOT to Use", "## Steps"):
+        assert f"SOP missing required section: '{section}'" in entry["warnings"]
+
+
+def test_validate_prints_bundled_section_gaps_as_tilde_lines(
+    sample_project, monkeypatch
+):
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(cli, ["validate", "COR-1608"])
+
+    assert result.exit_code == 0
+    assert "~ SOP missing required section: '## Why'" in result.output
+    assert "0 issues found" in result.output
+
+
+def test_validate_bundled_section_gaps_never_fail_the_run(tmp_path):
+    """Whatever the bundle is missing, it is never reported as an error."""
+    result = CliRunner().invoke(cli, ["validate", "--root", str(tmp_path), "--json"])
+
+    assert result.exit_code == 0
+    section_errors = [
+        message
+        for entry in json.loads(result.output)["results"]
+        for message in entry["errors"]
+        if message.startswith("SOP missing required section")
+    ]
+    assert section_errors == []
+
+
+def test_validate_deprecated_bundled_stub_is_exempt_from_the_section_contract(
+    sample_project, monkeypatch
+):
+    """COR-1607 lacks four required sections and is Deprecated: no warning."""
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(cli, ["validate", "COR-1607", "--json"])
+
+    assert result.exit_code == 0
+    entry = json.loads(result.output)["results"][0]
+    assert entry["warnings"] == []

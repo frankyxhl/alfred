@@ -220,7 +220,7 @@ def add_cmd(ctx: click.Context, identifier: str, tags: tuple[str, ...]) -> None:
     for t in new_tags:
         if t not in vocab:
             click.echo(
-                f"warning: '{t}' is not in the FXA-2315 controlled vocabulary "
+                f"warning: '{t}' is not in the controlled vocabulary "
                 f"(add it with 'af tag vocab add {t}' if it's a personal tag)",
                 err=True,
             )

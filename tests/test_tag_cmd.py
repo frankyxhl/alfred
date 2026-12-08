@@ -912,6 +912,19 @@ def test_tag_add_out_of_vocab_warns_stderr(write_project):
     assert "bogus-tag-zzz" in content
 
 
+def test_tag_add_out_of_vocab_warning_cites_no_repo_specific_document(write_project):
+    """The advisory names the fix, not an FXA-* document downstream repos lack."""
+    result = CliRunner().invoke(
+        cli,
+        ["tag", "add", "ALF-6001", "bogus-tag-zzz", "--root", str(write_project)],
+        catch_exceptions=False,
+    )
+
+    assert result.exit_code == 0
+    assert "FXA-" not in result.stderr
+    assert "af tag vocab add bogus-tag-zzz" in result.stderr
+
+
 def test_tag_add_in_vocab_no_warning(write_project):
     """Adding a tag in CONTROLLED_TAGS produces no stderr warning."""
     runner = CliRunner()
