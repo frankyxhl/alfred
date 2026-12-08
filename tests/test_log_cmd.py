@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
@@ -70,6 +71,20 @@ def test_log_without_project_discovery_uses_user_log_dir(tmp_path, monkeypatch):
     assert result.exit_code == 0
     assert not (unrelated / "rules" / "logs").exists()
     assert len(list((home / ".alfred" / "logs").glob("*.jsonl"))) == 1
+
+
+def test_log_is_never_gated_by_the_telemetry_opt_in(sample_project, monkeypatch):
+    """`af log` is an explicit command: it writes with no `telemetry` preference."""
+    monkeypatch.chdir(sample_project)
+    preferences = Path.home() / ".alfred" / "preferences.yaml"
+    assert not preferences.exists()
+
+    result = CliRunner().invoke(
+        cli, ["log", "manual checkpoint"], catch_exceptions=False
+    )
+
+    assert result.exit_code == 0
+    assert len(list((sample_project / "rules" / "logs").glob("*.jsonl"))) == 1
 
 
 def test_log_lazily_archives_closed_day_before_append(sample_project, monkeypatch):

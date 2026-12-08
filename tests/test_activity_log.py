@@ -6,6 +6,7 @@ import json
 import os
 import re
 import threading
+from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
@@ -69,7 +70,10 @@ def test_compose_and_append_user_usage_record_round_trips():
     assert activity_log.validate_record(payload) == []
 
 
-def test_append_usage_event_skips_invalid_composed_record(tmp_path, monkeypatch):
+def test_append_usage_event_skips_invalid_composed_record(
+    tmp_path, monkeypatch, telemetry_opt_in
+):
+    """An opted-in call still refuses a record the schema would reject."""
     monkeypatch.setattr(activity_log, "user_log_dir", lambda: tmp_path / "logs")
     monkeypatch.setenv("ALFRED_AGENT_VERSION", "Codex CLI")
 
@@ -78,6 +82,60 @@ def test_append_usage_event_skips_invalid_composed_record(tmp_path, monkeypatch)
         usage_kind="routing_docs",
         refs=["COR-1103"],
     )
+
+    assert path is None
+    assert not (tmp_path / "logs").exists()
+
+
+# -- Usage telemetry is opt-in ------------------------------------------------
+#
+# `af guide` / `af plan` usage rows are the only automatic writes to
+# ~/.alfred/logs/. They stay off until the user sets `telemetry: true` in
+# ~/.alfred/preferences.yaml; `af log` (append_record) is an explicit command
+# and is never gated.
+
+
+def test_append_usage_event_writes_nothing_by_default(tmp_path, monkeypatch):
+    """Without the preference the ledger directory is not even created."""
+    monkeypatch.setattr(activity_log, "user_log_dir", lambda: tmp_path / "logs")
+
+    path = activity_log.append_usage_event(command="guide", usage_kind="routing_docs")
+
+    assert path is None
+    assert not (tmp_path / "logs").exists()
+
+
+def test_append_usage_event_writes_when_opted_in(
+    tmp_path, monkeypatch, telemetry_opt_in
+):
+    monkeypatch.setattr(activity_log, "user_log_dir", lambda: tmp_path / "logs")
+
+    path = activity_log.append_usage_event(
+        command="guide",
+        usage_kind="routing_docs",
+        refs=["COR-1103"],
+        result_count=1,
+    )
+
+    assert path is not None
+    payload = json.loads(path.read_text(encoding="utf-8").strip())
+    assert payload["usage_kind"] == "routing_docs"
+    assert payload["refs"] == ["COR-1103"]
+
+
+@pytest.mark.parametrize(
+    "preferences_text", ["telemetry: yes please\n", "telemetry: [\n"]
+)
+def test_unusable_preference_disables_telemetry_without_raising(
+    tmp_path, monkeypatch, preferences_text
+):
+    """A wrong-typed or malformed file turns telemetry off; it never breaks a command."""
+    monkeypatch.setattr(activity_log, "user_log_dir", lambda: tmp_path / "logs")
+    preferences = Path.home() / ".alfred" / "preferences.yaml"
+    preferences.parent.mkdir(parents=True, exist_ok=True)
+    preferences.write_text(preferences_text, encoding="utf-8")
+
+    path = activity_log.append_usage_event(command="plan", usage_kind="plan_explicit")
 
     assert path is None
     assert not (tmp_path / "logs").exists()

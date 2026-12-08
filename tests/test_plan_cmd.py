@@ -105,8 +105,10 @@ def test_plan_multiple_sops(sample_project, monkeypatch):
     assert "Phase 2" in result.output
 
 
-def test_plan_todo_outputs_active_process_declarations(sample_project, monkeypatch):
-    """--todo emits COR-1402 declarations for each composed phase."""
+def test_plan_todo_omits_active_process_declarations_by_default(
+    sample_project, monkeypatch
+):
+    """--todo stays a plain checklist: the COR-1402 header is opt-in."""
     rules_dir = sample_project / "rules"
     _create_sop_with_steps(rules_dir, "TST", "5001", "Test-Workflow")
 
@@ -115,13 +117,33 @@ def test_plan_todo_outputs_active_process_declarations(sample_project, monkeypat
     result = runner.invoke(cli, ["plan", "TST-5001", "--todo"], catch_exceptions=False)
 
     assert result.exit_code == 0
+    assert "# Active Process" not in result.output
+    assert "📋" not in result.output
+    assert "# Flat TODO — Follow each item in order" in result.output
+    assert "- [ ] 1.1 [TST-5001] First step for 5001" in result.output
+
+
+def test_plan_todo_with_ceremony_outputs_active_process_declarations(
+    sample_project, monkeypatch
+):
+    """--ceremony prints the legacy 'Active Process — COR-1402' declarations."""
+    rules_dir = sample_project / "rules"
+    _create_sop_with_steps(rules_dir, "TST", "5001", "Test-Workflow")
+
+    monkeypatch.chdir(sample_project)
+    runner = CliRunner()
+    result = runner.invoke(
+        cli, ["plan", "TST-5001", "--todo", "--ceremony"], catch_exceptions=False
+    )
+
+    assert result.exit_code == 0
     assert "# Active Process — COR-1402" in result.output
     assert "- 📋 TST-5001 Test Workflow ▶ Phase 1" in result.output
     assert "# Flat TODO — Follow each item in order" in result.output
 
 
 def test_plan_todo_active_process_multiphase_text_ordering(sample_project, monkeypatch):
-    """--todo with two SOPs emits both COR-1402 declarations with correct phase suffixes and ordering."""
+    """--todo --ceremony with two SOPs emits both COR-1402 declarations in phase order."""
     rules_dir = sample_project / "rules"
     _create_sop_with_steps(rules_dir, "TST", "5001", "Test-Workflow")
     _create_sop_with_steps(rules_dir, "TST", "5002", "Second-Workflow")
@@ -129,7 +151,9 @@ def test_plan_todo_active_process_multiphase_text_ordering(sample_project, monke
     monkeypatch.chdir(sample_project)
     runner = CliRunner()
     result = runner.invoke(
-        cli, ["plan", "TST-5001", "TST-5002", "--todo"], catch_exceptions=False
+        cli,
+        ["plan", "TST-5001", "TST-5002", "--todo", "--ceremony"],
+        catch_exceptions=False,
     )
 
     assert result.exit_code == 0
@@ -143,7 +167,7 @@ def test_plan_todo_active_process_multiphase_text_ordering(sample_project, monke
 def test_plan_todo_json_outputs_active_process_declarations(
     sample_project, monkeypatch
 ):
-    """--todo --json includes structured COR-1402 declarations."""
+    """--todo --json keeps the structured COR-1402 declarations (backwards compatible)."""
     rules_dir = sample_project / "rules"
     _create_sop_with_steps(rules_dir, "TST", "5001", "Test-Workflow")
 
@@ -204,26 +228,24 @@ def test_plan_human_mode(sample_project, monkeypatch):
     assert "First step" in result.output
 
 
-def test_setup_outputs_prompts(sample_project, monkeypatch):
-    """af setup outputs suggested prompt text."""
+def test_setup_outputs_neutral_bootstrap(sample_project, monkeypatch):
+    """af setup points at the read commands instead of a session ritual."""
     monkeypatch.chdir(sample_project)
     runner = CliRunner()
     result = runner.invoke(cli, ["setup"], catch_exceptions=False)
     assert result.exit_code == 0
-    assert "af plan" in result.output
-    assert "af guide" in result.output
+    for command in ("af guide", "af list", "af read", "af validate", "af plan"):
+        assert command in result.output, f"af setup must mention {command}"
 
 
-def test_setup_cor1402_reflects_hardened_rule(sample_project, monkeypatch):
-    """af setup COR-1402 guidance must say 'first line of every reply' and
-    include the no-formal-SOP canonical form (PR #242 Codex finding)."""
+def test_setup_teaches_no_session_ceremony(sample_project, monkeypatch):
+    """af setup no longer hard-codes the COR-1208 / COR-1201 / COR-1402 rituals."""
     monkeypatch.chdir(sample_project)
     runner = CliRunner()
     result = runner.invoke(cli, ["setup"], catch_exceptions=False)
     assert result.exit_code == 0
-    output_lower = result.output.lower()
-    assert "first line of every reply" in output_lower
-    assert "📋 COR-1402 Declare Active Process → no formal task SOP" in result.output
+    for ritual in ("COR-1208", "COR-1201", "COR-1402", "first line of every reply"):
+        assert ritual not in result.output, f"af setup still teaches {ritual}"
 
 
 def _create_skill_ref(
@@ -413,8 +435,15 @@ def test_plan_llm_mode_has_rules(sample_project, monkeypatch):
     assert "## RULES" in result.output
 
 
-def test_plan_llm_rules_mentions_every_reply_first_line(sample_project, monkeypatch):
-    """RULES block instructs agents to declare COR-1402 as first line of EVERY reply."""
+_COR1402_RULE_SNIPPETS = (
+    "first line of EVERY reply",
+    "📋 COR-1402 Declare Active Process → no formal task SOP",
+    "flag the gap",
+)
+
+
+def test_plan_rules_omit_declaration_rule_by_default(sample_project, monkeypatch):
+    """The RULES block keeps its generic rules and drops the COR-1402 bullet."""
     rules_dir = sample_project / "rules"
     _create_sop_with_steps(rules_dir, "TST", "5001", "Test-Workflow")
 
@@ -422,9 +451,43 @@ def test_plan_llm_rules_mentions_every_reply_first_line(sample_project, monkeypa
     runner = CliRunner()
     result = runner.invoke(cli, ["plan", "TST-5001"], catch_exceptions=False)
     assert result.exit_code == 0
-    assert "first line of EVERY reply" in result.output
-    assert "📋 COR-1402 Declare Active Process → no formal task SOP" in result.output
-    assert "flag the gap" in result.output
+    assert "## RULES" in result.output
+    assert "- Complete each checkbox before moving to the next phase" in result.output
+    assert "- ⚠️ marks hard stops — do not proceed until condition is met" in (
+        result.output
+    )
+    assert "- If stuck, ask one clarifying question before proceeding" in result.output
+    for snippet in _COR1402_RULE_SNIPPETS:
+        assert snippet not in result.output
+    assert "# Active Process" not in result.output
+
+
+@pytest.mark.parametrize(
+    "mode_flags",
+    [pytest.param([], id="default"), pytest.param(["--human"], id="human")],
+)
+def test_plan_ceremony_flag_restores_declaration_rule(
+    sample_project, monkeypatch, mode_flags
+):
+    """--ceremony prints the legacy COR-1402 bullet in LLM mode; --human never does."""
+    rules_dir = sample_project / "rules"
+    _create_sop_with_steps(rules_dir, "TST", "5001", "Test-Workflow")
+
+    monkeypatch.chdir(sample_project)
+    runner = CliRunner()
+    result = runner.invoke(
+        cli, ["plan", *mode_flags, "--ceremony", "TST-5001"], catch_exceptions=False
+    )
+    assert result.exit_code == 0
+    # The declarations header is printed in both text modes...
+    assert "# Active Process — COR-1402" in result.output
+    assert "- 📋 TST-5001 Test Workflow ▶ Phase 1" in result.output
+    # ...but the RULES bullet only exists in the LLM checklist.
+    if "--human" in mode_flags:
+        assert "## RULES" not in result.output
+    else:
+        for snippet in _COR1402_RULE_SNIPPETS:
+            assert snippet in result.output
 
 
 def test_plan_human_mode_no_rules(sample_project, monkeypatch):
@@ -2722,8 +2785,31 @@ def test_task_unknown_positional_exits_1_through_boundary(sample_project, monkey
     assert "SOP 'NOPE-9999' not found" in result.output
 
 
-def test_plan_explicit_appends_usage_record_to_user_log(sample_project, monkeypatch):
-    """Explicit af plan records selected SOP frequency in the user ledger."""
+def test_plan_writes_no_usage_record_by_default(sample_project, monkeypatch):
+    """Usage telemetry is opt-in: the explicit, task and gap paths stay silent.
+
+    COR-1500 carries task tags, so the second call is a successful composition;
+    the third is a zero-match task gap.
+    """
+    rules_dir = sample_project / "rules"
+    _create_sop_with_steps(rules_dir, "TST", "5904", "Telemetry-Default-Off")
+    monkeypatch.chdir(sample_project)
+    runner = CliRunner()
+
+    for args in (
+        ["plan", "TST-5904"],
+        ["plan", "--task", "implement a feature with TDD"],
+        ["plan", "--task", "rare unmatched xyzzy"],
+    ):
+        runner.invoke(cli, args)
+
+    assert not (Path.home() / ".alfred" / "logs").exists()
+
+
+def test_plan_explicit_appends_usage_record_to_user_log(
+    sample_project, monkeypatch, telemetry_opt_in
+):
+    """Opted in, explicit af plan records selected SOP frequency in the ledger."""
     rules_dir = sample_project / "rules"
     _create_sop_with_steps(rules_dir, "TST", "5901", "Telemetry-Explicit")
     monkeypatch.chdir(sample_project)
@@ -2741,7 +2827,7 @@ def test_plan_explicit_appends_usage_record_to_user_log(sample_project, monkeypa
 
 
 def test_plan_validation_failure_does_not_record_success_usage(
-    sample_project, monkeypatch
+    sample_project, monkeypatch, telemetry_opt_in
 ):
     """Failed composition validation must not inflate successful plan usage."""
     rules_dir = sample_project / "rules"
@@ -2760,8 +2846,10 @@ def test_plan_validation_failure_does_not_record_success_usage(
     assert sorted((Path.home() / ".alfred" / "logs").glob("*.jsonl")) == []
 
 
-def test_plan_task_zero_match_appends_gap_record(sample_project, monkeypatch):
-    """Zero-match --task failures are recorded without changing exit code."""
+def test_plan_task_zero_match_appends_gap_record(
+    sample_project, monkeypatch, telemetry_opt_in
+):
+    """Opted in, zero-match --task failures are recorded without changing exit code."""
     rules_dir = sample_project / "rules"
     _create_sop_with_task_tags(
         rules_dir, "TST", "5902", "Telemetry-Routing", "[]", always_included=True
@@ -3434,10 +3522,10 @@ def test_plan_validation_errors_take_precedence_over_empty_plan(
 
 
 def test_plan_task_composition_surfaces_stepless_tag_match(tmp_path):
-    """--task plans warn about a stepless tag match next to the bundled SOPs.
+    """--task plans warn about a stepless tag match beside a step-bearing SOP.
 
-    Bundled always-included SOPs join every composition, so the plan is not
-    empty overall; the stepless match must still be called out by ID.
+    A positional SOP with steps keeps the plan non-empty whatever the bundle
+    contributes, so the stepless tag match is surfaced as a warning.
     """
     rules = tmp_path / "rules"
     rules.mkdir()
@@ -3449,24 +3537,133 @@ def test_plan_task_composition_surfaces_stepless_tag_match(tmp_path):
             "**Status:** Active\n**Task tags:** [zzsteplessonly]\n",
         )
     )
+    _create_sop_with_steps(rules, "TST", "7302", "With-Steps")
 
     result = CliRunner().invoke(
         cli,
-        ["plan", "--task", "zzsteplessonly", "--root", str(tmp_path)],
+        ["plan", "--task", "zzsteplessonly", "TST-7302", "--root", str(tmp_path)],
         catch_exceptions=False,
     )
 
     assert result.exit_code == 0
     assert f"Warning: TST-7301: {_NO_SECTION}" in result.output
+    assert "TST-7302:" not in result.output
 
     json_result = CliRunner().invoke(
         cli,
-        ["plan", "--task", "zzsteplessonly", "--json", "--root", str(tmp_path)],
+        [
+            "plan",
+            "--task",
+            "zzsteplessonly",
+            "TST-7302",
+            "--json",
+            "--root",
+            str(tmp_path),
+        ],
         catch_exceptions=False,
     )
 
     assert json_result.exit_code == 0
-    assert (
-        f"TST-7301: {_NO_SECTION} — its checklist is empty"
-        in json.loads(json_result.output)["warnings"]
+    warnings = json.loads(json_result.output)["warnings"]
+    assert f"TST-7301: {_NO_SECTION} — its checklist is empty" in warnings
+    assert not any(warning.startswith("TST-7302:") for warning in warnings)
+
+
+# ── af plan ceremony opt-in via ~/.alfred/preferences.yaml ──────────────────
+#
+# The "Active Process — COR-1402" header and RULES bullet are off by default.
+# `--ceremony` turns them on; `ceremony: true` in preferences.yaml does too.
+
+
+def _write_ceremony_preference(value: str) -> None:
+    prefs = Path.home() / ".alfred" / "preferences.yaml"
+    prefs.parent.mkdir(parents=True, exist_ok=True)
+    prefs.write_text(f"starred_docs: []\nceremony: {value}\n", encoding="utf-8")
+
+
+def test_plan_ceremony_preference_enables_declarations(sample_project, monkeypatch):
+    """`ceremony: true` restores the legacy text output without a flag."""
+    rules_dir = sample_project / "rules"
+    _create_sop_with_steps(rules_dir, "TST", "5001", "Test-Workflow")
+    _write_ceremony_preference("true")
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(cli, ["plan", "TST-5001"], catch_exceptions=False)
+
+    assert result.exit_code == 0
+    assert "# Active Process — COR-1402" in result.output
+    assert "first line of EVERY reply" in result.output
+
+
+def test_plan_ceremony_false_preference_keeps_default_output(
+    sample_project, monkeypatch
+):
+    rules_dir = sample_project / "rules"
+    _create_sop_with_steps(rules_dir, "TST", "5001", "Test-Workflow")
+    _write_ceremony_preference("false")
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(cli, ["plan", "TST-5001"], catch_exceptions=False)
+
+    assert result.exit_code == 0
+    assert "# Active Process" not in result.output
+    assert "COR-1402" not in result.output
+
+
+def test_plan_ceremony_flag_overrides_false_preference(sample_project, monkeypatch):
+    rules_dir = sample_project / "rules"
+    _create_sop_with_steps(rules_dir, "TST", "5001", "Test-Workflow")
+    _write_ceremony_preference("false")
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(
+        cli, ["plan", "--ceremony", "TST-5001"], catch_exceptions=False
     )
+
+    assert result.exit_code == 0
+    assert "# Active Process — COR-1402" in result.output
+
+
+def test_plan_ceremony_malformed_preference_is_a_clean_error(
+    sample_project, monkeypatch
+):
+    """A non-boolean `ceremony` value fails text mode cleanly; JSON is unaffected."""
+    rules_dir = sample_project / "rules"
+    _create_sop_with_steps(rules_dir, "TST", "5001", "Test-Workflow")
+    _write_ceremony_preference('"sometimes"')
+    monkeypatch.chdir(sample_project)
+    runner = CliRunner()
+
+    result = runner.invoke(cli, ["plan", "TST-5001"])
+
+    assert result.exit_code == 1
+    assert "ceremony" in result.output
+    assert "Traceback" not in result.output
+
+    json_result = runner.invoke(
+        cli, ["plan", "--json", "TST-5001"], catch_exceptions=False
+    )
+
+    assert json_result.exit_code == 0
+    assert len(json.loads(json_result.output)["phases"][0]["steps"]) == 3
+
+
+def test_plan_ceremony_flag_does_not_change_json_payload(sample_project, monkeypatch):
+    """`--ceremony` is a text-mode concern; JSON stays byte-identical."""
+    rules_dir = sample_project / "rules"
+    _create_sop_with_steps(rules_dir, "TST", "5001", "Test-Workflow")
+    monkeypatch.chdir(sample_project)
+    runner = CliRunner()
+
+    plain = runner.invoke(
+        cli, ["plan", "--todo", "--json", "TST-5001"], catch_exceptions=False
+    )
+    with_ceremony = runner.invoke(
+        cli,
+        ["plan", "--todo", "--json", "--ceremony", "TST-5001"],
+        catch_exceptions=False,
+    )
+
+    assert with_ceremony.exit_code == 0
+    assert with_ceremony.output == plain.output
+    assert json.loads(plain.output)["active_process"]

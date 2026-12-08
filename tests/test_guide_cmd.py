@@ -253,8 +253,20 @@ def test_help_contains_quickstart():
     assert "PKG" in result.output or "Layer" in result.output
 
 
-def test_guide_appends_usage_record_to_user_log(sample_project, monkeypatch):
-    """af guide records routing-doc usage in the user ledger."""
+def test_guide_writes_no_usage_record_by_default(sample_project, monkeypatch):
+    """Usage telemetry is opt-in: `af guide` leaves ~/.alfred/logs untouched."""
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(cli, ["guide"], catch_exceptions=False)
+
+    assert result.exit_code == 0
+    assert not (Path.home() / ".alfred" / "logs").exists()
+
+
+def test_guide_appends_usage_record_to_user_log(
+    sample_project, monkeypatch, telemetry_opt_in
+):
+    """Opted in, af guide records routing-doc usage in the user ledger."""
     monkeypatch.chdir(sample_project)
 
     result = CliRunner().invoke(cli, ["guide"], catch_exceptions=False)
@@ -270,17 +282,23 @@ def test_guide_appends_usage_record_to_user_log(sample_project, monkeypatch):
     assert payload["result_count"] == len(payload["refs"])
 
 
-def test_guide_reminds_active_process_declaration(sample_project, monkeypatch):
-    """Closing reminder tells operators to open replies with a COR-1402 line."""
+def test_guide_has_no_hardcoded_ceremony_footer(sample_project, monkeypatch):
+    """`af guide` no longer tells agents to open replies with a COR-1402 line.
+
+    The footer used to hard-code one project's declaration ritual; routing
+    documents decide process, so the command stays neutral.
+    """
     monkeypatch.chdir(sample_project)
     runner = CliRunner()
     result = runner.invoke(cli, ["guide"], catch_exceptions=False)
     assert result.exit_code == 0
-    assert "active-process line" in result.output
-    assert "COR-1402" in result.output
-    json_result = runner.invoke(cli, ["guide", "--json"], catch_exceptions=False)
-    assert json_result.exit_code == 0
-    assert "active-process line" not in json_result.output
+    # Pin the command's own footer, not routing-document content: a routing
+    # document may legitimately mention any SOP it routes to.
+    assert "Open every reply with" not in result.output
+    assert "active-process line" not in result.output
+    # The neutral next-step pointer is kept.
+    assert "Run this at session start for routing context." in result.output
+    assert "af plan" in result.output
 
 
 def test_guide_logging_failure_does_not_break_command(sample_project, monkeypatch):
@@ -434,3 +452,169 @@ def test_guide_does_not_change_registered_project_registry(sample_project, monke
     assert [(e.prefix, e.doc_count) for e in entries] == [("ALF", 3)]
     assert entries[0].root == str(sample_project.resolve())
     assert registry_path.read_text(encoding="utf-8") == before
+
+
+# ── af guide --brief and --json --content ───────────────────────────────────
+#
+# `af guide` prints every routing document in full. `--brief` keeps only the
+# blocks that route to a document; `--json --content` adds the full text to an
+# otherwise ID-only payload. Both are additive: the default output is unchanged.
+
+
+_PRJ_ROUTING = """\
+# SOP-2125: Workflow Routing PRJ
+
+**Applies to:** FXA
+**Status:** Active
+
+---
+
+## What Is It?
+
+Project narrative that mentions no document at all.
+
+---
+
+## Decision Tree
+
+```
+What do you need to do?
+
+1. Release?
+   └── FXA-2102 (Release To PyPI)
+```
+
+| Intent | SOP |
+|--------|-----|
+| Do a thing | COR-1000 |
+
+- Follow COR-1103 first
+"""
+
+
+def _write_prj_routing(sample_project, content: str) -> None:
+    (sample_project / "rules" / "FXA-2125-SOP-Workflow-Routing-PRJ.md").write_text(
+        content, encoding="utf-8"
+    )
+
+
+def test_guide_brief_prints_only_routing_blocks(sample_project, monkeypatch):
+    """--brief keeps the routing rows of each layer and drops the narrative."""
+    _write_prj_routing(sample_project, _PRJ_ROUTING)
+    monkeypatch.chdir(sample_project)
+    runner = CliRunner()
+
+    full = runner.invoke(cli, ["guide"], catch_exceptions=False)
+    brief = runner.invoke(cli, ["guide", "--brief"], catch_exceptions=False)
+
+    assert brief.exit_code == 0
+    assert "═══ PRJ: FXA-2125 Workflow Routing PRJ ═══" in brief.output
+    assert "| Do a thing | COR-1000 |" in brief.output
+    assert "└── FXA-2102 (Release To PyPI)" in brief.output
+    assert "mentions no document at all" not in brief.output
+    assert len(brief.output) < len(full.output)
+    # The brief is about routing only: no next-step footer ceremony.
+    assert "af setup" not in brief.output
+
+
+def test_guide_brief_still_reports_empty_and_malformed_layers(
+    sample_project, monkeypatch
+):
+    """Layer notes are mode-independent: an empty layer still says so."""
+    (sample_project / "rules" / "FXA-2125-SOP-Workflow-Routing-PRJ.md").write_text(
+        "not a document", encoding="utf-8"
+    )
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(cli, ["guide", "--brief"], catch_exceptions=False)
+
+    assert result.exit_code == 0
+    assert "USR: (no active routing document found)" in result.output
+    assert "malformed" in result.output.lower()
+
+
+def test_guide_brief_falls_back_to_summary_when_nothing_routes(
+    sample_project, monkeypatch
+):
+    _write_prj_routing(
+        sample_project,
+        "# SOP-2125: Workflow Routing PRJ\n\n**Status:** Active\n\n---\n\n"
+        "## What Is It?\n\nOnly a summary, no references.\n",
+    )
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(cli, ["guide", "--brief"], catch_exceptions=False)
+
+    assert result.exit_code == 0
+    assert "Only a summary, no references." in result.output
+
+
+def test_guide_brief_json_adds_brief_lines(sample_project, monkeypatch):
+    """--brief --json carries the same routing lines as a per-document list."""
+    _write_prj_routing(sample_project, _PRJ_ROUTING)
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(
+        cli, ["guide", "--brief", "--json"], catch_exceptions=False
+    )
+
+    assert result.exit_code == 0
+    data = json.loads(result.output)
+    assert data["schema_version"] == "1"
+    prj = next(d for d in data["routing_docs"] if d["doc_id"] == "FXA-2125")
+    assert "| Do a thing | COR-1000 |" in prj["brief"]
+    assert "- Follow COR-1103 first" in prj["brief"]
+    assert not any("mentions no document" in line for line in prj["brief"])
+    # Full text is only included on request.
+    assert "content" not in prj
+
+
+def test_guide_json_default_payload_is_unchanged(sample_project, monkeypatch):
+    """Plain --json keeps the ID-only envelope (no content, no brief)."""
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(cli, ["guide", "--json"], catch_exceptions=False)
+
+    assert result.exit_code == 0
+    data = json.loads(result.output)
+    assert set(data) == {"schema_version", "routing_docs"}
+    assert set(data["routing_docs"][0]) == {
+        "doc_id",
+        "title",
+        "source",
+        "status",
+        "role",
+    }
+
+
+def test_guide_json_content_adds_full_text(sample_project, monkeypatch):
+    """--json --content returns each routing document verbatim."""
+    _write_prj_routing(sample_project, _PRJ_ROUTING)
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(
+        cli, ["guide", "--json", "--content"], catch_exceptions=False
+    )
+
+    assert result.exit_code == 0
+    entries = {d["doc_id"]: d for d in json.loads(result.output)["routing_docs"]}
+    assert entries["FXA-2125"]["content"] == _PRJ_ROUTING
+    bundled = (
+        Path(__file__).parent.parent
+        / "src"
+        / "fx_alfred"
+        / "rules"
+        / "COR-1103-SOP-Workflow-Routing.md"
+    ).read_text(encoding="utf-8")
+    assert entries["COR-1103"]["content"] == bundled
+    assert "brief" not in entries["COR-1103"]
+
+
+def test_guide_content_requires_json(sample_project, monkeypatch):
+    """--content only means something for --json (text already prints content)."""
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(cli, ["guide", "--content"])
+
+    assert result.exit_code == 2
+    assert "--content requires --json" in result.output

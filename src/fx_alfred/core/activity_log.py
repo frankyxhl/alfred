@@ -21,6 +21,11 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from fx_alfred.core.document import Document, FILENAME_PATTERN
+from fx_alfred.core.preferences import (
+    TELEMETRY_PREFERENCE,
+    PreferencesError,
+    load_bool_preference,
+)
 
 try:
     import fcntl
@@ -377,7 +382,18 @@ def append_usage_event(
     task_text: str | None = None,
     result_count: int | None = None,
 ) -> Path | None:
-    """Append first-party command telemetry to the user-layer ledger."""
+    """Append first-party command telemetry to the user-layer ledger.
+
+    Automatic telemetry is opt-in: nothing is written unless the user set
+    ``telemetry: true`` in ~/.alfred/preferences.yaml. An unreadable or
+    wrong-typed preference also means off — telemetry never breaks the caller.
+    Explicit ``af log`` rows go through :func:`append_record` and are not gated.
+    """
+    try:
+        if not load_bool_preference(TELEMETRY_PREFERENCE):
+            return None
+    except PreferencesError:
+        return None
 
     record = compose_record(
         summary=f"af {command} {usage_kind}",

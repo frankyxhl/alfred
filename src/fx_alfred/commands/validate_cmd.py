@@ -410,7 +410,7 @@ def _validate_tags_vocab(
             if tag not in vocab:
                 ov_warnings.append(
                     f"out-of-vocabulary tag '{tag}' "
-                    "(not in FXA-2315 controlled vocabulary; "
+                    "(not in the controlled vocabulary; "
                     f"add it with 'af tag vocab add {tag}' if it's a personal tag)"
                 )
     untagged_warnings: list[str] = []
@@ -455,6 +455,39 @@ def _dangling_warnings(
     return warnings
 
 
+def _missing_sop_sections(body: str) -> list[str]:
+    """Return the headings of the required SOP sections *body* lacks."""
+    return [
+        f"## {name}"
+        for name in REQUIRED_SECTIONS.get(DocType.SOP, [])
+        if not re.search(rf"^## {re.escape(name)}\s*$", body, re.MULTILINE)
+    ]
+
+
+def _examples_finding(body: str) -> list[str]:
+    """`## Examples` is required when a SOP has Prerequisites or more than 5 Steps."""
+    has_prerequisites = bool(re.search(r"^## Prerequisites\s*$", body, re.MULTILINE))
+    has_steps = bool(re.search(r"^## Steps", body, re.MULTILINE))
+    steps_section = body.split("## Steps")[-1] if has_steps else ""
+    next_heading = steps_section.find("\n## ")
+    if next_heading > 0:
+        steps_section = steps_section[:next_heading]
+    # FXA-2226 Path B: count both plain steps (`3.`) and sub-steps (`3a.`)
+    # toward the > 5 → require ## Examples heuristic. The legacy regex
+    # `^\d+\.` undercounted branchy SOPs; per PR #68 multi-model code review
+    # F4 (Codex 9.1, Gemini 9.6).
+    step_count = len(re.findall(r"^\d+[a-z]?\.", steps_section, re.MULTILINE))
+
+    if (has_prerequisites or step_count > 5) and not re.search(
+        r"^## Examples\s*$", body, re.MULTILINE
+    ):
+        return [
+            "SOP missing required section: '## Examples' "
+            "(has Prerequisites or > 5 Steps)"
+        ]
+    return []
+
+
 _EPILOG = """\
 Examples:
 
@@ -471,6 +504,7 @@ Checks:
   - COR-* documents only in PKG layer
   - Unknown TYPE codes emit a warning (type-specific checks skipped)
   - SOPs that yield no checklist steps emit a warning
+  - Missing SOP sections are errors; in the bundled PKG layer they are warnings
   - Dangling references (Related / Depends on / bindings / body mentions) emit a warning
 
 Exit code 0 if clean, 1 if issues found. Warnings never affect the exit code.
@@ -488,7 +522,7 @@ Exit code 0 if clean, 1 if issues found. Warnings never affect the exit code.
     default="summary",
     show_default=True,
     help=(
-        "Out-of-vocabulary tag warning verbosity (FXA-2315): "
+        "Out-of-vocabulary tag warning verbosity: "
         "off=silent, summary=one aggregate line, detail=one line per (doc, tag)."
     ),
 )
@@ -497,7 +531,7 @@ Exit code 0 if clean, 1 if issues found. Warnings never affect the exit code.
     "warn_untagged_sops",
     is_flag=True,
     default=False,
-    help="Warn when SOP documents have no Tags field (FXA-2315).",
+    help="Warn when SOP documents have no Tags field.",
 )
 @click.pass_context
 def validate_cmd(
@@ -684,42 +718,24 @@ def validate_cmd(
             else:
                 issues.append("Missing Change History table")
 
-            # Check 6: SOP required sections (skip PKG layer COR-* docs)
-            if doc.type_code == "SOP" and doc.source != "pkg" and parsed.body:
-                body_text = parsed.body
-                required_sections = [
-                    f"## {name}" for name in REQUIRED_SECTIONS.get(DocType.SOP, [])
-                ]
-                for section in required_sections:
-                    if not re.search(
-                        rf"^{re.escape(section)}\s*$", body_text, re.MULTILINE
-                    ):
-                        issues.append(f"SOP missing required section: '{section}'")
-
-                # Conditional: Examples required if Prerequisites or > 5 Steps
-                has_prerequisites = bool(
-                    re.search(r"^## Prerequisites\s*$", body_text, re.MULTILINE)
-                )
-                has_steps = bool(re.search(r"^## Steps", body_text, re.MULTILINE))
-                steps_section = body_text.split("## Steps")[-1] if has_steps else ""
-                next_heading = steps_section.find("\n## ")
-                if next_heading > 0:
-                    steps_section = steps_section[:next_heading]
-                # FXA-2226 Path B: count both plain steps (`3.`) and sub-steps
-                # (`3a.`) toward the > 5 → require ## Examples heuristic. The
-                # legacy regex `^\d+\.` undercounted branchy SOPs; per PR #68
-                # multi-model code review F4 (Codex 9.1, Gemini 9.6).
-                step_count = len(
-                    re.findall(r"^\d+[a-z]?\.", steps_section, re.MULTILINE)
-                )
-
-                if (has_prerequisites or step_count > 5) and not re.search(
-                    r"^## Examples\s*$", body_text, re.MULTILINE
-                ):
-                    issues.append(
-                        "SOP missing required section: '## Examples' "
-                        "(has Prerequisites or > 5 Steps)"
+            # Check 6: SOP required sections. USR/PRJ authors fix a missing
+            # section before shipping, so it is an error there. The bundled
+            # PKG layer can only be fixed upstream: the same findings are
+            # warnings there and never change the exit code. A Deprecated
+            # stub is thin by design and exempt from the warnings.
+            if doc.type_code == "SOP" and parsed.body:
+                if doc.source == "pkg":
+                    if document_status(parsed) != "Deprecated":
+                        warnings.extend(
+                            f"SOP missing required section: '{section}'"
+                            for section in _missing_sop_sections(parsed.body)
+                        )
+                else:
+                    issues.extend(
+                        f"SOP missing required section: '{section}'"
+                        for section in _missing_sop_sections(parsed.body)
                     )
+                    issues.extend(_examples_finding(parsed.body))
 
             # Check 7: Workflow metadata validation (SOP only, optional)
             if doc.type_code == "SOP":
@@ -819,7 +835,7 @@ def validate_cmd(
         corpus_warnings.append(
             f"{ov_instance_count} out-of-vocabulary tag {inst_word} "
             f"across {ov_doc_count} {doc_word} "
-            f"(see FXA-2315; use --tag-warnings=detail for specifics)"
+            f"(use --tag-warnings=detail for specifics)"
         )
 
     total_issues = sum(len(i) for i in issues_by_path.values())
