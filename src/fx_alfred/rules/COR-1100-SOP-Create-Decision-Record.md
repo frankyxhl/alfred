@@ -1,7 +1,7 @@
 # SOP-1100: Create Decision Record
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-03-12
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-03-12
 **Status:** Active
 **Tags:** decision-record, document
@@ -49,8 +49,8 @@ Decisions without recorded context become mysterious over time. ADRs preserve th
 - **Dn** — decision sequence number for that day (D1, D2, D3, ...)
 - **Short-Description** — kebab-case summary of the decision
 
-Examples:
-- `COR-6001-ADR-20260312D1-Adopt-Johnny-Decimal.md`
+Examples (illustrative):
+- `COR-NNNN-ADR-20260312D1-Adopt-Johnny-Decimal.md`
 - `ALF-6001-ADR-20260312D1-Bella-Skip-SOP-1001.md`
 - `ALF-6002-ADR-20260312D2-Fix-Bella-1004-Conflict.md`
 - `ALF-6003-ADR-20260312D3-Introduce-ADR-Document-Type.md`
@@ -156,3 +156,4 @@ All ADR documents must be written in English. Team discussions may happen in any
 | 2026-03-12 | Added quick create shortcut convention | Claude Code |
 | 2026-03-14 | PDCA + Johnny Decimal migration: renamed from ALF-1005 to COR-1000 | Claude Code |
 | 2026-03-20 | Added Why section per FXA-2223 | Claude Code |
+| 2026-12-07 | Naming example uses a placeholder ACID so the bundled corpus passes the dangling-reference check | GLM |

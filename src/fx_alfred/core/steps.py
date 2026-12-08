@@ -19,6 +19,11 @@ from fx_alfred.core.phases import StepDict
 # render.
 _STEP_HEADINGS = ("Steps", "Rule", "Rules", "Concepts")
 
+# Why a SOP body yields no checklist steps. Shared by ``af plan`` (empty-plan
+# gate) and ``af validate`` (plan-ability warning) so both name the same gap.
+NO_STEPS_SECTION = "has no parser-visible Steps section"
+NO_NUMBERED_STEPS = "has a Steps section with no numbered steps"
+
 
 def extract_steps_section(body: str) -> str | None:
     """Return the body of the first recognised steps-like section, else ``None``.
@@ -110,6 +115,21 @@ def _parse_steps_for_json(section_text: str) -> list[StepDict]:
             step["sub_branch"] = sub_branch
         steps.append(step)
     return steps
+
+
+def empty_steps_reason(body: str) -> str | None:
+    """Return why *body* yields no checklist steps, or ``None`` if it has some.
+
+    ``None`` means at least one numbered step is extractable, exactly as
+    ``af plan`` renders it; otherwise one of :data:`NO_STEPS_SECTION` or
+    :data:`NO_NUMBERED_STEPS` (a Steps section holding only prose).
+    """
+    section = extract_steps_section(body)
+    if section is None:
+        return NO_STEPS_SECTION
+    if not _parse_steps_for_json(section):
+        return NO_NUMBERED_STEPS
+    return None
 
 
 # Flush-left top-level step matcher — matches only lines that begin at column

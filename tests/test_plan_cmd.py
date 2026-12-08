@@ -384,17 +384,21 @@ def test_plan_no_args(sample_project, monkeypatch):
 
 
 def test_plan_sop_without_steps(sample_project, monkeypatch):
-    """SOP without Steps section shows note about no steps."""
+    """SOP without Steps section as the only request exits 1 and names the SOP.
+
+    An empty checklist must never look like a valid plan: when every requested
+    SOP yields zero steps there is no plan output and a non-zero exit.
+    """
     rules_dir = sample_project / "rules"
     _create_sop_without_steps(rules_dir, "TST", "5001", "Empty-SOP")
 
     monkeypatch.chdir(sample_project)
     runner = CliRunner()
     result = runner.invoke(cli, ["plan", "TST-5001"], catch_exceptions=False)
-    assert result.exit_code == 0
-    # Should note there are no steps
-    output_lower = result.output.lower()
-    assert "no steps" in output_lower or "no step" in output_lower
+    assert result.exit_code == 1
+    assert "TST-5001" in result.output
+    assert "has no parser-visible Steps section" in result.output
+    assert "# Session Workflow" not in result.output
 
 
 def test_plan_llm_mode_has_rules(sample_project, monkeypatch):
@@ -945,17 +949,17 @@ def test_todo_preserves_json_human_mutex(sample_project, monkeypatch):
 
 
 def test_todo_without_steps_section(sample_project, monkeypatch):
-    """--todo on a SOP without Steps section shows appropriate message."""
+    """--todo on a SOP without Steps section exits 1 instead of an empty list."""
     rules_dir = sample_project / "rules"
     _create_sop_without_steps(rules_dir, "TST", "7003", "Empty-SOP")
 
     monkeypatch.chdir(sample_project)
     runner = CliRunner()
     result = runner.invoke(cli, ["plan", "--todo", "TST-7003"], catch_exceptions=False)
-    assert result.exit_code == 0
-    # Should note there are no steps
-    output_lower = result.output.lower()
-    assert "no steps" in output_lower or "no step" in output_lower
+    assert result.exit_code == 1
+    assert "TST-7003" in result.output
+    assert "No checklist steps found" in result.output
+    assert "# Flat TODO" not in result.output
 
 
 def test_todo_multi_sop_continuous_numbering(sample_project, monkeypatch):
@@ -1991,13 +1995,15 @@ def test_task_evolve_cli_graph_shows_both_backedges(sample_project, monkeypatch)
 
 
 def test_plan_todo_raw_section_text_fallback(tmp_path):
-    """--todo emits raw Steps-section text when no `N. ` numbered items are found.
+    """A Steps section with no `N. ` numbered items yields zero steps.
 
-    Pins the documented fallback at plan_cmd.py:276: when _extract_steps_section
-    returns non-None but _parse_steps_for_json returns [] (because the regex
-    `^(?:###\\s+)?(\\d+)\\.\\s+(.+)` matches no lines), the TODO emits a single
-    line `{phase}.1 [{sop_id}] {steps_section.strip()}`. This is user-observable
-    behaviour for SOPs that have a placeholder Steps section (e.g. fresh drafts).
+    Pins the honest-empty contract when _extract_steps_section returns
+    non-None but _parse_steps_for_json returns [] (because the regex
+    `^(?:###\\s+)?(\\d+)\\.\\s+(.+)` matches no lines): as the only request the
+    plan exits 1 and names the SOP instead of emitting a one-line pseudo
+    checklist. The raw-text fallback line itself is still emitted for such
+    an SOP when another requested SOP has steps
+    (test_plan_stepless_sop_in_mixed_plan_warns_and_continues).
     """
     rules = tmp_path / "rules"
     rules.mkdir()
@@ -2022,8 +2028,10 @@ def test_plan_todo_raw_section_text_fallback(tmp_path):
         ["plan", "TST-2100", "--todo", "--root", str(tmp_path)],
         catch_exceptions=False,
     )
-    assert result.exit_code == 0
-    assert "[TST-2100] TODO: fill in the numbered steps." in result.output
+    assert result.exit_code == 1
+    assert "TST-2100" in result.output
+    assert "no numbered steps" in result.output
+    assert "# Flat TODO" not in result.output
 
 
 # ---------------------------------------------------------------------------
@@ -3207,3 +3215,258 @@ def test_plan_unreadable_sop_mixed_with_readable_warns_and_continues(
     assert "TST-5001" in result.output  # named in warning
     assert "TST-5002" in result.output  # readable SOP still rendered
     assert "First step for 5002" in result.output
+
+
+# ── Honest empty plans: every requested SOP yields zero steps ──────────────
+#
+# `af plan` used to print "(no Steps section found)" (or a raw-text fallback
+# line) and exit 0 when no requested SOP contributed a numbered step — an
+# empty checklist that looked like a valid plan.
+
+
+def _create_sop_with_prose_steps(
+    rules_dir: Path, prefix: str, acid: str, title: str
+) -> Path:
+    """SOP whose ## Steps section holds prose, i.e. zero numbered steps."""
+    filename = f"{prefix}-{acid}-SOP-{title}.md"
+    content = f"""# {prefix}-{acid}: {title.replace("-", " ")}
+
+**Applies to:** Test
+**Status:** Active
+---
+## What Is It?
+A test SOP whose Steps section is a placeholder.
+## Steps
+TODO: fill in the numbered steps.
+"""
+    filepath = rules_dir / filename
+    filepath.write_text(content)
+    return filepath
+
+
+# Gap reasons as `af plan` and `af validate` report them (core.steps).
+_NO_SECTION = "has no parser-visible Steps section"
+_NO_NUMBERED = "has a Steps section with no numbered steps"
+# Placeholder item a stepless phase still renders in a mixed plan.
+_NO_SECTION_ITEM = "(no Steps section found)"
+
+
+def _write_stepless_pair(rules_dir: Path) -> None:
+    _create_sop_without_steps(rules_dir, "TST", "7101", "Empty-SOP")
+    _create_sop_with_prose_steps(rules_dir, "TST", "7102", "Prose-Steps")
+
+
+@pytest.mark.parametrize(
+    "mode_flags",
+    [
+        pytest.param([], id="default"),
+        pytest.param(["--human"], id="human"),
+        pytest.param(["--todo"], id="todo"),
+    ],
+)
+def test_plan_stepless_sops_exit_1_in_every_text_mode(
+    sample_project, monkeypatch, mode_flags
+):
+    """Every requested SOP yields zero steps → exit 1, no plan, each SOP named."""
+    flags = mode_flags
+    rules_dir = sample_project / "rules"
+    _write_stepless_pair(rules_dir)
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(
+        cli, ["plan", *flags, "TST-7101", "TST-7102"], catch_exceptions=False
+    )
+
+    assert result.exit_code == 1
+    assert "# Session Workflow" not in result.output
+    assert "# Flat TODO" not in result.output
+    assert "═══ Phase" not in result.output
+    assert "No checklist steps found" in result.output
+    assert f"TST-7101 ({_NO_SECTION})" in result.output
+    assert f"TST-7102 ({_NO_NUMBERED})" in result.output
+
+
+def test_plan_stepless_json_includes_warnings_and_exits_0(sample_project, monkeypatch):
+    """JSON mode stays parseable and self-describing: `warnings` names each SOP."""
+    rules_dir = sample_project / "rules"
+    _write_stepless_pair(rules_dir)
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(
+        cli, ["plan", "--json", "TST-7101", "TST-7102"], catch_exceptions=False
+    )
+
+    assert result.exit_code == 0
+    data = json.loads(result.output)
+    assert data["warnings"] == [
+        f"TST-7101: {_NO_SECTION} — its checklist is empty",
+        f"TST-7102: {_NO_NUMBERED} — its checklist is empty",
+    ]
+    # An additive key is present, so the envelope is the "2" shape.
+    assert data["schema_version"] == "2"
+    assert [phase["steps"] for phase in data["phases"]] == [[], []]
+
+
+def test_plan_stepless_json_todo_keeps_fallback_entry(sample_project, monkeypatch):
+    """--todo --json on a stepless SOP keeps the existing fallback todo entry."""
+    rules_dir = sample_project / "rules"
+    _write_stepless_pair(rules_dir)
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(
+        cli, ["plan", "--todo", "--json", "TST-7101"], catch_exceptions=False
+    )
+
+    assert result.exit_code == 0
+    data = json.loads(result.output)
+    assert data["todo"] == [
+        {
+            "index": "1.1",
+            "sop": "TST-7101",
+            "text": _NO_SECTION_ITEM,
+            "gate": False,
+            "loop_marker": None,
+        }
+    ]
+    assert data["warnings"] == [f"TST-7101: {_NO_SECTION} — its checklist is empty"]
+
+
+def test_plan_stepless_sop_in_mixed_plan_warns_and_continues(
+    sample_project, monkeypatch
+):
+    """One SOP with steps + stepless SOPs: exit 0, plan intact, each gap warned."""
+    rules_dir = sample_project / "rules"
+    _create_sop_with_steps(rules_dir, "TST", "7001", "First-SOP")
+    _write_stepless_pair(rules_dir)
+    monkeypatch.chdir(sample_project)
+    runner = CliRunner()
+
+    todo_result = runner.invoke(
+        cli,
+        ["plan", "--todo", "TST-7001", "TST-7102", "TST-7101"],
+        catch_exceptions=False,
+    )
+
+    assert todo_result.exit_code == 0
+    # The real steps and both fallbacks are still rendered...
+    assert "- [ ] 1.1 [TST-7001] First step for 7001" in todo_result.output
+    assert (
+        "- [ ] 2.1 [TST-7102] TODO: fill in the numbered steps." in todo_result.output
+    )
+    assert f"- [ ] 3.1 [TST-7101] {_NO_SECTION_ITEM}" in todo_result.output
+    # ...and each stepless SOP is called out.
+    assert f"Warning: TST-7101: {_NO_SECTION}" in todo_result.output
+    assert f"Warning: TST-7102: {_NO_NUMBERED}" in todo_result.output
+    assert "TST-7001:" not in todo_result.output
+
+    phased_result = runner.invoke(
+        cli, ["plan", "TST-7001", "TST-7101"], catch_exceptions=False
+    )
+
+    assert phased_result.exit_code == 0
+    assert f"Warning: TST-7101: {_NO_SECTION}" in phased_result.output
+    assert "## Phase 1: TST-7001" in phased_result.output
+
+
+def test_plan_stepless_sop_in_mixed_json_plan(sample_project, monkeypatch):
+    """Mixed JSON plan carries one warning per stepless SOP."""
+    rules_dir = sample_project / "rules"
+    _create_sop_with_steps(rules_dir, "TST", "7001", "First-SOP")
+    _write_stepless_pair(rules_dir)
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(
+        cli, ["plan", "--json", "TST-7001", "TST-7102"], catch_exceptions=False
+    )
+
+    assert result.exit_code == 0
+    data = json.loads(result.output)
+    assert data["composition_valid"] is True
+    assert len(data["phases"][0]["steps"]) == 3
+    assert data["warnings"] == [f"TST-7102: {_NO_NUMBERED} — its checklist is empty"]
+
+
+def test_plan_clean_plan_carries_no_warnings_key(sample_project, monkeypatch):
+    """All steps present: no `warnings` key and the base "1" envelope."""
+    rules_dir = sample_project / "rules"
+    _create_sop_with_steps(rules_dir, "TST", "7001", "First-SOP")
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(
+        cli, ["plan", "--json", "TST-7001"], catch_exceptions=False
+    )
+
+    assert result.exit_code == 0
+    data = json.loads(result.output)
+    assert "warnings" not in data
+    assert data["schema_version"] == "1"
+
+
+def test_plan_validation_errors_take_precedence_over_empty_plan(
+    sample_project, monkeypatch
+):
+    """A composition error is reported before the honest-empty diagnostic."""
+    rules_dir = sample_project / "rules"
+    _create_typed_sop(
+        rules_dir, "TST", "7201", "Empty-Typed-A", "proposal:draft", "proposal:ready"
+    )
+    _create_typed_sop(
+        rules_dir, "TST", "7202", "Empty-Typed-B", "change:ready", "change:done"
+    )
+    for name in ("TST-7201-SOP-Empty-Typed-A.md", "TST-7202-SOP-Empty-Typed-B.md"):
+        path = rules_dir / name
+        path.write_text(
+            "\n".join(
+                line
+                for line in path.read_text(encoding="utf-8").split("\n")
+                if not line[:1].isdigit()
+            )
+        )
+    monkeypatch.chdir(sample_project)
+
+    result = CliRunner().invoke(
+        cli, ["plan", "TST-7201", "TST-7202"], catch_exceptions=False
+    )
+
+    assert result.exit_code == 1
+    assert "Workflow type mismatch" in result.output
+    assert "No checklist steps found" not in result.output
+
+
+def test_plan_task_composition_surfaces_stepless_tag_match(tmp_path):
+    """--task plans warn about a stepless tag match next to the bundled SOPs.
+
+    Bundled always-included SOPs join every composition, so the plan is not
+    empty overall; the stepless match must still be called out by ID.
+    """
+    rules = tmp_path / "rules"
+    rules.mkdir()
+    _create_sop_without_steps(rules, "TST", "7301", "Stepless-Tagged")
+    path = rules / "TST-7301-SOP-Stepless-Tagged.md"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace(
+            "**Status:** Active\n",
+            "**Status:** Active\n**Task tags:** [zzsteplessonly]\n",
+        )
+    )
+
+    result = CliRunner().invoke(
+        cli,
+        ["plan", "--task", "zzsteplessonly", "--root", str(tmp_path)],
+        catch_exceptions=False,
+    )
+
+    assert result.exit_code == 0
+    assert f"Warning: TST-7301: {_NO_SECTION}" in result.output
+
+    json_result = CliRunner().invoke(
+        cli,
+        ["plan", "--task", "zzsteplessonly", "--json", "--root", str(tmp_path)],
+        catch_exceptions=False,
+    )
+
+    assert json_result.exit_code == 0
+    assert (
+        f"TST-7301: {_NO_SECTION} — its checklist is empty"
+        in json.loads(json_result.output)["warnings"]
+    )

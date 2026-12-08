@@ -25,6 +25,7 @@ from fx_alfred.core.schema import (
 )
 from fx_alfred.core.document import Document
 from fx_alfred.core.preferences import PreferencesError
+from fx_alfred.core.references import dangling_references
 from fx_alfred.core.vocab import allowed_tags
 from fx_alfred.core.parser import (
     H1_PATTERN,
@@ -32,12 +33,14 @@ from fx_alfred.core.parser import (
     parse_metadata,
     parse_tags,
 )
+from fx_alfred.core.routing import document_status
 from fx_alfred.core.scanner import (
     LayerValidationError,
     scan_documents,
 )
 from fx_alfred.core.source import SOURCE_ORDER
 from fx_alfred.core.steps import (
+    empty_steps_reason,
     extract_steps_section,
     parse_top_level_step_indices,
 )
@@ -67,6 +70,8 @@ class _ValidationCorpus:
     docs_by_id: dict[tuple[str, str], Document]
     cor_dispositions: dict[str, str | None]
     duplicate_issues_by_label: dict[str, list[str]]
+    known_ids: set[tuple[str, str]]
+    known_prefixes: set[str]
 
     def __iter__(self):
         yield self.all_docs
@@ -112,6 +117,8 @@ def _load_corpus_and_targets(root: Path, doc_ids: tuple[str, ...]) -> _Validatio
         docs_by_id=docs_by_id,
         cor_dispositions=cor_dispositions,
         duplicate_issues_by_label=_duplicate_issues_from_layer_errors(layer_errors),
+        known_ids={(d.prefix, d.acid) for d in all_docs},
+        known_prefixes={d.prefix for d in all_docs},
     )
 
 
@@ -412,6 +419,42 @@ def _validate_tags_vocab(
     return ov_warnings, untagged_warnings
 
 
+def _planability_warnings(doc: Document, parsed) -> list[str]:
+    """Warn when an SOP yields no checklist steps (``af plan`` would be empty).
+
+    Uses the planner's own classifier so validate and plan name the same gap.
+    Deprecated SOPs are exempt: a stub is intentionally thin and never planned.
+    """
+    if doc.type_code != "SOP" or document_status(parsed) == "Deprecated":
+        return []
+    reason = empty_steps_reason(parsed.body)
+    if reason is None:
+        return []
+    return [f"SOP {reason} — `af plan` yields an empty checklist"]
+
+
+def _dangling_warnings(
+    parsed, corpus: _ValidationCorpus, governance_issues: list[str]
+) -> list[str]:
+    """Warn for cited ids that resolve to no document in the corpus.
+
+    A binding target the governance check already reported as an error is
+    not repeated here.
+    """
+    warnings: list[str] = []
+    for reference in dangling_references(
+        parsed, corpus.known_ids, corpus.known_prefixes
+    ):
+        quoted = f"'{reference.ref_id}'"
+        if any(quoted in issue for issue in governance_issues):
+            continue
+        cited_in = " and ".join(reference.sources)
+        warnings.append(
+            f"Dangling reference {quoted}: not found in the corpus (cited in {cited_in})"
+        )
+    return warnings
+
+
 _EPILOG = """\
 Examples:
 
@@ -427,6 +470,8 @@ Checks:
   - Change History table has Date, Change, By columns
   - COR-* documents only in PKG layer
   - Unknown TYPE codes emit a warning (type-specific checks skipped)
+  - SOPs that yield no checklist steps emit a warning
+  - Dangling references (Related / Depends on / bindings / body mentions) emit a warning
 
 Exit code 0 if clean, 1 if issues found. Warnings never affect the exit code.
 """
@@ -626,7 +671,11 @@ def validate_cmd(
                 ov_instance_count += len(ov_warns)
                 ov_doc_count += 1
             warnings.extend(untagged_warns)
-            issues.extend(_validate_governance_fields(doc, parsed, cor_dispositions))
+            governance_issues = _validate_governance_fields(
+                doc, parsed, cor_dispositions
+            )
+            issues.extend(governance_issues)
+            warnings.extend(_dangling_warnings(parsed, corpus, governance_issues))
 
             # Validate Change History table header
             if parsed.history_header:
@@ -749,6 +798,10 @@ def validate_cmd(
                             f"existing step in {t_prefix}-{t_acid}'s Steps "
                             f"section (found: {found_desc})"
                         )
+
+            # Check 9: plan-ability. An SOP that yields no checklist steps
+            # makes `af plan` print an empty plan. Warning only.
+            warnings.extend(_planability_warnings(doc, parsed))
         except MalformedDocumentError as e:
             # Report parsing error as an issue, don't crash
             issues.append(f"Malformed document: {e}")

@@ -14,7 +14,10 @@ import pytest
 
 
 from fx_alfred.core.steps import (
+    NO_NUMBERED_STEPS,
+    NO_STEPS_SECTION,
     _parse_steps_for_json,
+    empty_steps_reason,
     extract_steps_section,
     iter_step_lines,
     parse_top_level_step_indices,
@@ -231,3 +234,30 @@ def test_iter_step_lines_indented_heading_is_not_heading_form() -> None:
 def test_iter_step_lines_rstrips_text_and_keeps_sub_branch() -> None:
     section = "### 3a. Branch step   \n"
     assert list(iter_step_lines(section)) == [(3, "a", "Branch step")]
+
+
+# ── empty_steps_reason: the shared empty-checklist classifier ───────────────
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("## Steps\n1. Do it\n2. Verify ✓\n", None),
+        ("## Steps\n\n### 1. Heading-form step\n", None),
+        ("## Rule\n### 1. Policy step\n", None),
+        ("## What Is It?\n\nNo steps anywhere.\n", NO_STEPS_SECTION),
+        ("## Steps\n\nTODO: fill in the numbered steps.\n", NO_NUMBERED_STEPS),
+        # A numbered list inside a fence is body content, not steps.
+        ("## Steps\n\n```text\n1. Not a step\n```\n", NO_NUMBERED_STEPS),
+        ("", NO_STEPS_SECTION),
+    ],
+)
+def test_empty_steps_reason(body, expected):
+    """The classifier names the gap exactly as af plan and af validate report it."""
+    assert empty_steps_reason(body) == expected
+
+
+def test_no_steps_reason_values_are_sentence_fragments():
+    """Both reasons complete ``SOP …`` and ``<ID>: …`` alike."""
+    assert NO_STEPS_SECTION.startswith("has no ")
+    assert NO_NUMBERED_STEPS.startswith("has a ")

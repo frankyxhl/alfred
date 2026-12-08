@@ -220,6 +220,10 @@ def _parse_numbered_items(section_text: str) -> list[str]:
 # re-exported below for backward-compatible call sites in this module.
 from fx_alfred.core.steps import _parse_steps_for_json  # noqa: E402, F401
 
+# Shared empty-checklist classifier: af plan's gate and af validate's warning
+# must name the same gap for the same SOP.
+from fx_alfred.core.steps import empty_steps_reason  # noqa: E402
+
 
 def _format_phase(
     heading: str,
@@ -392,6 +396,48 @@ def _classify_todo_entries(
             _TodoEntry(dotted, step["text"], is_gate, loop_to_sig, loop_from_sig)
         )
     return entries
+
+
+@dataclass(frozen=True)
+class _StepGap:
+    """One composed phase whose SOP yields zero checklist steps."""
+
+    sop_id: str
+    reason: str
+
+    @property
+    def warning(self) -> str:
+        return f"{self.sop_id}: {self.reason} — its checklist is empty"
+
+
+def _step_gaps(phase_info: list[_PhaseInfo]) -> list[_StepGap]:
+    """Report every phase whose SOP yields no numbered step.
+
+    A missing Steps section and a Steps section holding only prose both
+    produce an empty checklist; ``af plan`` must say so instead of printing
+    an empty plan that looks valid.
+    """
+    gaps: list[_StepGap] = []
+    for _sop_id, doc, parsed, _sig, _loops in phase_info:
+        reason = empty_steps_reason(parsed.body)
+        if reason is not None:
+            gaps.append(_StepGap(f"{doc.prefix}-{doc.acid}", reason))
+    return gaps
+
+
+def _format_empty_plan_error(gaps: list[_StepGap]) -> str:
+    listed = ", ".join(f"{gap.sop_id} ({gap.reason})" for gap in gaps)
+    return (
+        f"No checklist steps found: {listed}. `af plan` builds a checklist "
+        "from numbered `## Steps` lines — read the SOP with `af read <SOP_ID>` "
+        "or add a `## Steps` section."
+    )
+
+
+def _emit_step_gap_warnings(gaps: list[_StepGap] | None) -> None:
+    """Text modes: call out each stepless SOP (JSON carries them in `warnings`)."""
+    for gap in gaps or ():
+        click.echo(f"Warning: {gap.warning}.")
 
 
 def _build_todo_items(
@@ -821,6 +867,7 @@ def _emit_todo_text(
     graph_format: str,
     graph_layout: str,
     recommended_skills: list[dict] | None,
+    step_gaps: list[_StepGap] | None = None,
 ) -> None:
     """Flat TODO output mode (--todo without --json)."""
     todo_items: list[str] = []
@@ -834,6 +881,7 @@ def _emit_todo_text(
             _build_todo_items(phase_num, doc_id, parsed.body, loops, checkbox)
         )
 
+    _emit_step_gap_warnings(step_gaps)
     if not todo_items:
         return
 
@@ -867,6 +915,7 @@ def _emit_json_output(
     with_skills: bool,
     recommended_skills: list[dict] | None,
     skipped: list[_SkippedInfo] | None = None,
+    step_gaps: list[_StepGap] | None = None,
 ) -> None:
     """JSON output mode (--json, optionally with --todo / --graph)."""
     phases_json: list[dict] = []
@@ -922,6 +971,7 @@ def _emit_json_output(
         or (composed_from_provenance is not None)
         or with_skills
         or bool(skipped)
+        or bool(step_gaps)
     )
     schema_ver = "3" if with_skills else ("2" if has_new_keys else "1")
 
@@ -967,6 +1017,9 @@ def _emit_json_output(
     if skipped:
         result["skipped"] = skipped
 
+    if step_gaps:
+        result["warnings"] = [gap.warning for gap in step_gaps]
+
     emit_json(result)
 
 
@@ -978,6 +1031,7 @@ def _emit_phased_text(
     graph_format: str,
     graph_layout: str,
     recommended_skills: list[dict] | None,
+    step_gaps: list[_StepGap] | None = None,
 ) -> None:
     """Default phased output (LLM checklist, or --human boxes)."""
     phases_text: list[str] = []
@@ -1005,6 +1059,7 @@ def _emit_phased_text(
                 _format_phase(heading, summary, body, "What: ", "- [ ] ", state_line)
             )
 
+    _emit_step_gap_warnings(step_gaps)
     if not phases_text:
         return
 
@@ -1138,6 +1193,30 @@ def plan_cmd(
     edges = _validate_composition(phase_info)
     _validate_cross_sop_loops(phase_info)
     composition_valid = all(e.compatible for e in edges) if edges else True
+    # Honest empty plan: when every requested SOP yields zero steps there is
+    # no checklist. Text modes fail instead of printing an empty plan; JSON
+    # stays parseable and self-describing through `warnings`.
+    step_gaps = _step_gaps(phase_info)
+    if step_gaps and len(step_gaps) == len(phase_info):
+        if output_json:
+            _emit_json_output(
+                sop_ids,
+                phase_info,
+                edges,
+                composition_valid,
+                composed_from_provenance,
+                output_todo,
+                output_graph,
+                graph_format,
+                graph_layout,
+                with_skills,
+                recommended_skills,
+                skipped,
+                step_gaps,
+            )
+            return
+        raise click.ClickException(_format_empty_plan_error(step_gaps))
+
     usage_refs = [f"{doc.prefix}-{doc.acid}" for _, doc, *_ in phase_info]
     try:
         append_usage_event(
@@ -1159,6 +1238,7 @@ def plan_cmd(
             graph_format,
             graph_layout,
             recommended_skills,
+            step_gaps,
         )
         return
 
@@ -1176,6 +1256,7 @@ def plan_cmd(
             with_skills,
             recommended_skills,
             skipped,
+            step_gaps,
         )
         return
 
@@ -1187,4 +1268,5 @@ def plan_cmd(
         graph_format,
         graph_layout,
         recommended_skills,
+        step_gaps,
     )

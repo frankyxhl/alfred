@@ -96,6 +96,7 @@ src/fx_alfred/
 │   ├── phases.py          # PhaseDict/StepDict typed shapes
 │   ├── preferences.py     # ~/.alfred preferences store (star bookmarks + custom_tags)
 │   ├── projects.py        # projects.json loader + resolve_subproject() (FXA-2314)
+│   ├── references.py      # PREFIX-ACID reference extraction + dangling-reference detection (af validate warnings)
 │   ├── registry.py        # Project SOP Registry (USR-9000) parse/upsert/prune (FXA-2330)
 │   ├── routing.py         # routing-document detection (shared by guide + export)
 │   ├── scanner.py         # scan_documents(), find_document(), layer validation

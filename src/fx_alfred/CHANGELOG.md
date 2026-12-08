@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Fixed
+
+- Documents that share an ACID are now ordered deterministically (prefix,
+  then filename) in `af list` and in ambiguity messages, instead of
+  following filesystem order.
+
+### Changed
+
+- `af plan` no longer prints an empty checklist with exit 0. When every
+  requested SOP yields no numbered steps, text modes exit 1 and name each
+  SOP; `--json` stays parseable and adds a `warnings` list.
+- `af validate` warns when an SOP yields no checklist steps (Deprecated
+  SOPs are exempt) and when a cited `PREFIX-ACID` reference does not exist
+  in the corpus. Warnings never change the exit code.
+
 ## v1.31.1 (2026-10-07)
 
 ### Fixed
