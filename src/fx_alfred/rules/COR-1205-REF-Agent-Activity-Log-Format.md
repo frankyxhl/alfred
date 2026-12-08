@@ -1,7 +1,7 @@
 # REF-1205: Agent Activity Log Format
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-05-02
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-05-02
 **Status:** Active
 **Related:** COR-1206 (Emit Agent Activity SOP), COR-1200 (Session Retrospective — log consumer), PRP-2230 (originating proposal)
@@ -76,7 +76,7 @@ UTF-8, LF line terminator, one JSON object per line, no embedded newlines, no tr
 | `task_text_redacted` | boolean | `true` only when the task text was omitted or truncated for privacy. MUST be omitted otherwise. |
 | `result_count` | integer | Optional non-negative count for surfaced routing docs or composed SOP refs. |
 
-First-party Alfred command telemetry uses `agent: "other"` with `agent_name: "af"`, `event: "note"`, and existing `refs` for SOP / routing document ids. `af guide` and `af plan` write these rows to the USR ledger at `~/.alfred/logs/` so personal routing telemetry does not churn a project repository.
+First-party Alfred command telemetry uses `agent: "other"` with `agent_name: "af"`, `event: "note"`, and existing `refs` for SOP / routing document ids. `af guide` and `af plan` write these rows to the USR ledger at `~/.alfred/logs/` so personal routing telemetry does not churn a project repository. This automatic telemetry is **opt-in**: the two commands write nothing unless `telemetry: true` is set in `~/.alfred/preferences.yaml`. `af log` is an explicit command and is never gated.
 
 ---
 
@@ -218,3 +218,4 @@ On detection, emit a one-time stderr warning. Hard refusal is deferred to v2 to 
 |------|--------|----|
 | 2026-05-02 | Initial version. Implements PRP-2230 (Agent Activity Log Protocol v1) §"Storage location" + §"Required/Optional fields" + §"v1 event enum" + §"Per-record line size cap" + §"Rotation" + §"Archival" + §"File permissions" + §"Default git policy" + §"Privacy & safety" + §"Versioning". Adds retention policy (30-day default + 256 MiB soft cap) and explicit OS-appropriate filesystem-type detection guidance per PRP-2230 R5+R7 advisories. | Frank + Claude |
 | 2026-06-21 | FXA-2307: command surfaces implemented; added first-party Alfred command-usage fields for `af guide` / `af plan`, USR telemetry behavior, and writer-side unknown-field validation. | Codex |
+| 2026-12-07 | `af guide` / `af plan` usage telemetry became opt-in (`telemetry: true` in `~/.alfred/preferences.yaml`); the default is off. `af log` is unchanged. | GLM |

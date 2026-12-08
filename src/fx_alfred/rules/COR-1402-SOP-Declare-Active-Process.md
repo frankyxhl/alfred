@@ -1,11 +1,10 @@
 # SOP-1402: Declare Active Process
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-06-26
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-06-26
 **Status:** Active
 **Tags:** session, routing
-**Always included:** true
 **Disposition:** inherit-only
 
 ---
@@ -37,6 +36,7 @@ A rule requiring the agent to explicitly declare the active process for every us
 
 - For private/internal sub-steps that do not produce user-visible work
 - When the user explicitly asks to skip process declarations
+- Unless a project adopts this SOP in its own runbook: `af plan` prints the declarations only with `--ceremony` (or `ceremony: true` in `~/.alfred/preferences.yaml`)
 
 ---
 
@@ -102,3 +102,4 @@ If the task produced a checklist or release/PR handoff, include whether the COR-
 | 2026-06-26 | Require active-process content for every user-visible task, including no-formal-SOP cases | Claude Code |
 | 2026-06-26 | Mandate active-process line as first line of every chat reply (chat-surface hardening) | Claude Code |
 | 2026-06-26 | Add session-start/zoom-out exception: COR-1402 line follows a SOP-mandated opening preamble. | Claude Code |
+| 2026-12-07 | Remove `Always included`: no longer injected into every `af plan --task` composition; `af plan` prints these declarations only with `--ceremony` | GLM |

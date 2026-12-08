@@ -1,11 +1,10 @@
 # SOP-1610: Code Review Scoring
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-03-20
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-03-20
 **Status:** Active
 **Tags:** review, scoring
-**Task tags:** [review, code-review, scoring, implement]
 **Disposition:** inherit-only
 
 ---
@@ -62,3 +61,4 @@ Same as COR-1608:
 | Date | Change | By |
 |------|--------|----|
 | 2026-03-20 | Initial version per FXA-2221 | Frank + Claude Code |
+| 2026-12-07 | Remove `Task tags`: de-indexed from `af plan --task` auto-composition; still readable and plannable by ID | GLM |

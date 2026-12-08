@@ -1,7 +1,7 @@
 # SOP-1101: Submit Change Request
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-03-12
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-03-12
 **Status:** Active
 **Tags:** change-request
@@ -33,6 +33,16 @@ Unplanned or undocumented changes are the leading cause of outages and confusion
 - Routine operations covered by an existing SOP
 - Bug fixes (use INC instead; if the fix requires a system or configuration change, also file a CHG)
 - New feature planning (use PRP per COR-1102; PLN is for execution coordination of approved work)
+
+---
+
+## Steps
+
+1. Classify the change as Standard, Normal or Emergency using the Change Types table below.
+2. Create the CHG with `af create chg` (numbering per COR-1001) and fill in What, Why, Impact Analysis — including the rollback plan — and the Implementation Plan.
+3. Record approval for the change type: none further for Standard, reviewer sign-off before implementation for Normal, post-approval within 24 hours for Emergency.
+4. Execute the plan, logging each action and its result in the Execution Log.
+5. Complete the Post-Change review; roll back and file an INC record if the change misbehaves.
 
 ---
 
@@ -162,3 +172,4 @@ Examples:
 | 2026-03-12 | Added per-type approval flows, INC+CHG dual-filing guidance, softened emergency rollback language (per GPT-5.2 third review) | Claude Code |
 | 2026-03-14 | PDCA + Johnny Decimal migration: renamed from ALF-4000 to COR-1001 | Claude Code |
 | 2026-03-20 | Added Why section per FXA-2223 | Claude Code |
+| 2026-12-07 | Added `## Steps` so `af plan COR-1101` yields a checklist instead of an empty plan | GLM |

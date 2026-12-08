@@ -1,7 +1,7 @@
 # SOP-1206: Emit Agent Activity
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-05-02
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-05-02
 **Status:** Active
 **Tags:** session
@@ -14,7 +14,7 @@
 
 The implementation guide for the cross-agent activity log protocol. Tells every coding agent (Claude Code, GitHub Copilot, Cursor, Cline, Aider, Codex CLI, Gemini CLI, …) **when to emit**, **how to emit**, and **how to map native lifecycle events** onto the canonical schema defined in COR-1205. Also defines the **scanner-skip contract** that protects `rules/logs/` from `af` document-walk commands.
 
-This document defines the **emit protocol**. The **format** lives in COR-1205. The **CLI surfaces** are `af log` (writer), `af log-validate` (schema checker), and `af log-archive` (explicit archival). FXA-2307 implements the CLI surfaces and first-party `af guide` / `af plan` command telemetry; native per-agent hook recipes remain the integration contract below.
+This document defines the **emit protocol**. The **format** lives in COR-1205. The **CLI surfaces** are `af log` (writer), `af log-validate` (schema checker), and `af log-archive` (explicit archival). FXA-2307 implements the CLI surfaces and first-party `af guide` / `af plan` command telemetry (opt-in via `telemetry: true`, see COR-1205); native per-agent hook recipes remain the integration contract below.
 
 ---
 
@@ -156,3 +156,4 @@ Callers that find per-invocation warnings noisy can redirect stderr (`af log ...
 | Date | Change | By |
 |------|--------|----|
 | 2026-05-02 | Initial version. Implements PRP-2230 (Agent Activity Log Protocol v1) §"COR-1206-SOP-Emit-Agent-Activity" + scanner-skip enforcement rule (3/4 trinity advisory R5) + per-agent integration recipes for the 7-agent mapping table + `.gitignore` snippet + fail-open hook boundary. | Frank + Claude |
+| 2026-12-07 | Note that `af guide` / `af plan` command telemetry is opt-in (`telemetry: true` in `~/.alfred/preferences.yaml`) | GLM |
