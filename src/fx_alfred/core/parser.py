@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 
 
 class MalformedDocumentError(Exception):
@@ -24,7 +25,7 @@ class MetadataField:
     prefix_style: str  # "bold" for "**Key:** value", "list" for "- **Key:** value"
     raw_line: str  # original line for round-trip fidelity
     dirty: bool = False  # True when value has been modified (forces re-render)
-    leading_lines: list[str] = field(default_factory=list)
+    leading_lines: list[str] = dataclass_field(default_factory=list)
 
 
 @dataclass
@@ -44,7 +45,7 @@ class HistoryRow:
     dirty: bool = (
         False  # True when cells have been modified (forces re-render from values)
     )
-    cells: list[str] = field(default_factory=list)
+    cells: list[str] = dataclass_field(default_factory=list)
 
     @property
     def effective_cells(self) -> list[str]:
@@ -57,19 +58,26 @@ class ParsedDocument:
     """Structured representation of a parsed Alfred document."""
 
     h1_line: str  # full H1 line, e.g. "# SOP-1300: Update Document"
-    metadata_fields: list[MetadataField] = field(default_factory=list)
+    metadata_fields: list[MetadataField] = dataclass_field(default_factory=list)
     blank_after_h1: int = 0  # number of blank lines between H1 and first metadata field
     blank_after_metadata: int = (
         0  # number of blank lines between last field and first ---
     )
-    trailing_metadata_lines: list[str] = field(default_factory=list)
+    trailing_metadata_lines: list[str] = dataclass_field(default_factory=list)
     body: str = (
         ""  # everything between first --- and Change History (inclusive of separators)
     )
     history_header: str = ""  # the "## Change History" line + table header rows
-    history_rows: list[HistoryRow] = field(default_factory=list)
+    history_rows: list[HistoryRow] = dataclass_field(default_factory=list)
     trailing: str = ""  # anything after the last history row
     has_trailing_newline: bool = False  # whether original document ended with \n
+
+    def field(self, key: str) -> str | None:
+        """Return the value of the first metadata field matching *key*, or None."""
+        for mf in self.metadata_fields:
+            if mf.key == key:
+                return mf.value
+        return None
 
 
 # Patterns for metadata field lines

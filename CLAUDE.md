@@ -87,6 +87,7 @@ src/fx_alfred/
 │   ├── branch_geometry.py # pure branch-layout geometry (wcwidth)
 │   ├── branch_layout.py   # branch-group discovery (consumed by renderers for lane layout)
 │   ├── compose.py         # af plan --task auto-composition; raises CompositionError
+│   ├── corpus.py          # single-read corpus loader (CorpusEntry, parse_related_ids, load_corpus)
 │   ├── dag_graph.py       # nested phase-box DAG renderer
 │   ├── document.py        # Document dataclass, FILENAME_PATTERN
 │   ├── fsmode.py          # resolve_write_mode() — shared atomic-write mode resolution (FXA-274)

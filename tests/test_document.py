@@ -156,3 +156,50 @@ def test_status_handles_acid_0000_non_standard_h1(tmp_path):
         "Body text.\n"
     )
     assert doc.status == "Active"
+
+
+def test_document_caches_parsed_metadata_across_status_and_tags(tmp_path):
+    """Repeated tags/status reads on one Document instance hit disk only once."""
+    path = tmp_path / "TST-2101-SOP-Cached.md"
+    path.write_text(
+        "# SOP-2101: Cached\n\n"
+        "**Applies to:** TST project\n"
+        "**Status:** Active\n"
+        "**Tags:** tdd, review\n\n"
+        "---\n",
+        encoding="utf-8",
+    )
+    doc = Document.from_filename(
+        "TST-2101-SOP-Cached.md",
+        directory="rules",
+        source="prj",
+        base_path=tmp_path,
+    )
+    assert doc is not None
+    other = Document.from_filename(
+        "TST-2101-SOP-Cached.md",
+        directory="rules",
+        source="prj",
+        base_path=tmp_path,
+    )
+
+    reads = 0
+
+    class _Probe:
+        def read_text(self, encoding: str | None = None) -> str:
+            nonlocal reads
+            reads += 1
+            return path.read_text(encoding=encoding)
+
+    doc.resolve_resource = lambda: _Probe()  # type: ignore[method-assign]
+
+    assert doc.status == "Active"
+    tags_first = doc.tags
+    assert tags_first == ["tdd", "review"]
+    tags_first.append("mutated")
+    assert doc.tags == ["tdd", "review"]
+    assert doc.status == "Active"
+    assert reads == 1
+    # Cache fields must not disturb dataclass equality or repr.
+    assert doc == other
+    assert "_parsed_cache" not in repr(doc)
