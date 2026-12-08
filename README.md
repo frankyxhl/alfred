@@ -80,12 +80,13 @@ Scans three layers for routing documents and outputs a complete workflow guide:
 
 ```bash
 af guide --root /path/to/project
+af guide --brief                   # only the lines that route to a document
+af guide --json --content          # JSON, with each routing document's full text
 ```
 
 ```
 ═══ PKG: COR-1103 Workflow Routing ═══
-  Intent-based router: ALWAYS → PRIMARY ROUTE → OVERLAYS
-  Golden rules from all COR SOPs
+  Intent-Based Router: one row per kind of task
 
 ═══ USR: ALF-2207 Workflow Routing USR ═══
   Cross-project user preferences
@@ -106,6 +107,7 @@ af plan --task "..." --todo --graph            # flat TODO + ASCII + Mermaid gra
 af plan --task "..." --with-skills             # append matching skill docs
 af plan --task "..." --graph --graph-format=ascii    # ASCII only (terminal)
 af plan --task "..." --graph --graph-format=mermaid  # Mermaid only (GitHub / Obsidian)
+af plan --ceremony COR-1500                    # opt in to active-process declarations in text modes
 af setup                                       # suggested prompts for agent config
 ```
 
@@ -260,6 +262,8 @@ af changelog                        # view version history
 af log "summary" --ref COR-1205     # append an activity-ledger row
 af log-validate [PATH]              # validate activity ledger JSONL / archive.zip
 af log-archive                      # archive closed-day activity logs
+# `af guide` and `af plan` add usage rows only with `telemetry: true`
+# in ~/.alfred/preferences.yaml
 
 # Where (file path lookup)
 af where FXA-2107                   # print absolute path
@@ -423,8 +427,8 @@ Pass threshold: >= 9.0/10. All deductions must cite specific lines.
 ## Commands Reference
 
 ```
-af guide [--root DIR] [--json]
-af plan [SOP_ID ...] [--root DIR] [--task TEXT] [--with-skills] [--todo] [--graph] [--graph-format ascii|mermaid|both] [--human] [--json]
+af guide [--root DIR] [--json] [--brief] [--content]
+af plan [SOP_ID ...] [--root DIR] [--task TEXT] [--with-skills] [--todo] [--graph] [--graph-format ascii|mermaid|both] [--human] [--json] [--ceremony]
 af agent call HELPER_NAME [--arg key=value ...] [--json]
 af agent run SCRIPT_PATH [--json]
 af skill list [--task TEXT] [--layer PKG|USR|PRJ|all] [--json]
