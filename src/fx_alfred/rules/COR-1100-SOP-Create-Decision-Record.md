@@ -124,7 +124,7 @@ To create a new ADR, just say **"new D"** (or "新建一个 D"). The agent will:
 
 ---
 
-## Steps (Manual)
+## Steps
 
 1. **Determine the next number** — run `af list` to find the next available ADR ACID
 2. **Determine today's sequence** — check how many ADRs already exist for today's date via `af list`, use the next Dn
@@ -157,3 +157,4 @@ All ADR documents must be written in English. Team discussions may happen in any
 | 2026-03-14 | PDCA + Johnny Decimal migration: renamed from ALF-1005 to COR-1000 | Claude Code |
 | 2026-03-20 | Added Why section per FXA-2223 | Claude Code |
 | 2026-12-07 | Naming example uses a placeholder ACID so the bundled corpus passes the dangling-reference check | GLM |
+| 2026-12-07 | Renamed `## Steps (Manual)` to `## Steps` so `af plan COR-1100` yields a checklist | GLM |

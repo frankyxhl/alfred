@@ -32,6 +32,8 @@ from fx_alfred.core.compose import (
 )
 from fx_alfred.core.mermaid import render_mermaid
 from fx_alfred.core.phases import PhaseDict
+from fx_alfred.core.preferences import CEREMONY_PREFERENCE, PreferencesError
+from fx_alfred.core.preferences import load_bool_preference
 from fx_alfred.core.schema import TASK_TAGS
 from fx_alfred.core.skills import list_skills
 from fx_alfred.core.workflow import (
@@ -180,13 +182,53 @@ def _emit_active_process_text(phase_info: list[_PhaseInfo]) -> None:
     click.echo()
 
 
-_LLM_RULES = """\
+_LLM_RULES_HEAD = """\
 ## RULES
 - Complete each checkbox before moving to the next phase
+"""
+# Opt-in ceremony bullet: printed only with --ceremony / `ceremony: true`.
+_CEREMONY_RULE = """\
 - Declare the COR-1402 active-process line as the first line of EVERY reply — re-state it each turn (continuation, clarification, quick answers); use `📋 COR-1402 Declare Active Process → no formal task SOP` when no task SOP applies, and flag the gap (suggest creating an SOP); confirm SOPs used at completion
+"""
+_LLM_RULES_TAIL = """\
 - ⚠️ marks hard stops — do not proceed until condition is met
 - If stuck, ask one clarifying question before proceeding
 """
+_LLM_RULES = _LLM_RULES_HEAD + _LLM_RULES_TAIL
+_LLM_RULES_WITH_CEREMONY = _LLM_RULES_HEAD + _CEREMONY_RULE + _LLM_RULES_TAIL
+
+
+@dataclass(frozen=True)
+class _PlanOutput:
+    """How a composed plan is rendered."""
+
+    output_json: bool
+    human: bool
+    output_todo: bool
+    output_graph: bool
+    graph_format: str
+    graph_layout: str
+    with_skills: bool
+    # Text modes only: print the COR-1402 "Active Process" header and rule.
+    ceremony: bool = False
+
+
+def _ceremony_enabled(flag: bool, output_json: bool) -> bool:
+    """Text modes opt in through ``--ceremony`` or ``ceremony: true``.
+
+    JSON output never carries the ceremony text, so the preference is not
+    read there and a malformed preferences file cannot break a JSON plan.
+    """
+    if output_json:
+        return False
+    if flag:
+        return True
+    try:
+        return load_bool_preference(CEREMONY_PREFERENCE)
+    except PreferencesError as exc:
+        raise click.ClickException(
+            f"Cannot read the ceremony preference: {exc}"
+        ) from exc
 
 
 def _extract_steps_section(body: str) -> str | None:
@@ -862,17 +904,14 @@ def _validate_cross_sop_loops(phase_info: list[_PhaseInfo]) -> None:
 def _emit_todo_text(
     phase_info: list[_PhaseInfo],
     composed_from_provenance: dict[str, list[str]] | None,
-    human: bool,
-    output_graph: bool,
-    graph_format: str,
-    graph_layout: str,
+    output: _PlanOutput,
     recommended_skills: list[dict] | None,
     step_gaps: list[_StepGap] | None = None,
 ) -> None:
     """Flat TODO output mode (--todo without --json)."""
     todo_items: list[str] = []
     phase_num = 0
-    checkbox = "□ " if human else "- [ ] "
+    checkbox = "□ " if output.human else "- [ ] "
 
     for _sop_id, doc, parsed, _sig, loops in phase_info:
         phase_num += 1
@@ -890,15 +929,18 @@ def _emit_todo_text(
         header = _format_composed_from_header(composed_from_provenance)
         click.echo(f"# {header}")
         click.echo()
-    _emit_active_process_text(phase_info)
+    if output.ceremony:
+        _emit_active_process_text(phase_info)
     click.echo("# Flat TODO — Follow each item in order")
     click.echo()
     click.echo("\n".join(todo_items))
 
-    if output_graph:
+    if output.output_graph:
         provenance_map = _build_provenance_map(composed_from_provenance)
         click.echo()
-        _emit_graph(phase_info, provenance_map, graph_format, graph_layout)
+        _emit_graph(
+            phase_info, provenance_map, output.graph_format, output.graph_layout
+        )
     _emit_recommended_skills(recommended_skills)
 
 
@@ -908,16 +950,13 @@ def _emit_json_output(
     edges: list[WorkflowEdge],
     composition_valid: bool,
     composed_from_provenance: dict[str, list[str]] | None,
-    output_todo: bool,
-    output_graph: bool,
-    graph_format: str,
-    graph_layout: str,
-    with_skills: bool,
+    output: _PlanOutput,
     recommended_skills: list[dict] | None,
     skipped: list[_SkippedInfo] | None = None,
     step_gaps: list[_StepGap] | None = None,
 ) -> None:
     """JSON output mode (--json, optionally with --todo / --graph)."""
+    output_todo = output.output_todo
     phases_json: list[dict] = []
     todo_json: list[dict] = []
     loops_json: list[dict] = []
@@ -967,13 +1006,13 @@ def _emit_json_output(
 
     has_new_keys = (
         output_todo
-        or output_graph
+        or output.output_graph
         or (composed_from_provenance is not None)
-        or with_skills
+        or output.with_skills
         or bool(skipped)
         or bool(step_gaps)
     )
-    schema_ver = "3" if with_skills else ("2" if has_new_keys else "1")
+    schema_ver = "3" if output.with_skills else ("2" if has_new_keys else "1")
 
     result = {
         "schema_version": schema_ver,
@@ -1001,17 +1040,17 @@ def _emit_json_output(
         result["loops"] = loops_json
         result["active_process"] = _build_active_process_declarations(phase_info)
 
-    if output_graph:
+    if output.output_graph:
         provenance_map = _build_provenance_map(composed_from_provenance)
         mermaid_phases = _build_mermaid_phases(phase_info, provenance_map)
-        if graph_format in ("ascii", "both"):
+        if output.graph_format in ("ascii", "both"):
             result["ascii_graph"] = _render_layout(
-                mermaid_phases, provenance_map, graph_layout
+                mermaid_phases, provenance_map, output.graph_layout
             )
-        if graph_format in ("mermaid", "both"):
+        if output.graph_format in ("mermaid", "both"):
             result["graph_mermaid"] = render_mermaid(mermaid_phases)
 
-    if with_skills:
+    if output.with_skills:
         result["recommended_skills"] = recommended_skills or []
 
     if skipped:
@@ -1026,14 +1065,12 @@ def _emit_json_output(
 def _emit_phased_text(
     phase_info: list[_PhaseInfo],
     composed_from_provenance: dict[str, list[str]] | None,
-    human: bool,
-    output_graph: bool,
-    graph_format: str,
-    graph_layout: str,
+    output: _PlanOutput,
     recommended_skills: list[dict] | None,
     step_gaps: list[_StepGap] | None = None,
 ) -> None:
     """Default phased output (LLM checklist, or --human boxes)."""
+    human = output.human
     phases_text: list[str] = []
     phase_num = 0
 
@@ -1068,7 +1105,8 @@ def _emit_phased_text(
         header = _format_composed_from_header(composed_from_provenance)
         click.echo(f"# {header}")
         click.echo()
-    _emit_active_process_text(phase_info)
+    if output.ceremony:
+        _emit_active_process_text(phase_info)
     if human:
         click.echo("\n".join(phases_text))
     else:
@@ -1078,11 +1116,14 @@ def _emit_phased_text(
         click.echo()
         click.echo("\n\n".join(phases_text))
         click.echo()
-        click.echo(_LLM_RULES)
+        rules = _LLM_RULES_WITH_CEREMONY if output.ceremony else _LLM_RULES
+        click.echo(rules)
 
-    if output_graph:
+    if output.output_graph:
         provenance_map = _build_provenance_map(composed_from_provenance)
-        _emit_graph(phase_info, provenance_map, graph_format, graph_layout)
+        _emit_graph(
+            phase_info, provenance_map, output.graph_format, output.graph_layout
+        )
     _emit_recommended_skills(recommended_skills)
 
 
@@ -1132,6 +1173,15 @@ def _emit_phased_text(
     is_flag=True,
     help="Recommend matching skill documents for the task.",
 )
+@click.option(
+    "--ceremony",
+    is_flag=True,
+    help=(
+        "Print the 'Active Process — COR-1402' declarations and rule in text "
+        "modes. Off by default; also enabled by 'ceremony: true' in "
+        "~/.alfred/preferences.yaml."
+    ),
+)
 @click.pass_context
 def plan_cmd(
     ctx: click.Context,
@@ -1144,8 +1194,13 @@ def plan_cmd(
     graph_layout: str,
     task_description: str | None,
     with_skills: bool,
+    ceremony: bool,
 ) -> None:
-    """Generate workflow checklist from SOPs."""
+    """Generate workflow checklist from SOPs.
+
+    Usage telemetry is off unless `telemetry: true` is set in
+    ~/.alfred/preferences.yaml.
+    """
     _validate_option_coupling(ctx, output_graph, with_skills, task_description)
 
     # Scan documents first (needed for --task resolution)
@@ -1168,6 +1223,17 @@ def plan_cmd(
     if output_json and human:
         raise click.UsageError("--json and --human are mutually exclusive")
 
+    output = _PlanOutput(
+        output_json=output_json,
+        human=human,
+        output_todo=output_todo,
+        output_graph=output_graph,
+        graph_format=graph_format,
+        graph_layout=graph_layout,
+        with_skills=with_skills,
+        ceremony=_ceremony_enabled(ceremony, output_json),
+    )
+
     phase_info, skipped = _collect_phase_info(docs, sop_ids, output_json)
     if _all_requested_phases_skipped(
         phase_info, skipped, composed_from_provenance, task_requested_ids
@@ -1179,11 +1245,7 @@ def plan_cmd(
                 [],
                 False,
                 composed_from_provenance,
-                output_todo,
-                output_graph,
-                graph_format,
-                graph_layout,
-                with_skills,
+                output,
                 recommended_skills,
                 skipped,
             )
@@ -1205,11 +1267,7 @@ def plan_cmd(
                 edges,
                 composition_valid,
                 composed_from_provenance,
-                output_todo,
-                output_graph,
-                graph_format,
-                graph_layout,
-                with_skills,
+                output,
                 recommended_skills,
                 skipped,
                 step_gaps,
@@ -1233,10 +1291,7 @@ def plan_cmd(
         _emit_todo_text(
             phase_info,
             composed_from_provenance,
-            human,
-            output_graph,
-            graph_format,
-            graph_layout,
+            output,
             recommended_skills,
             step_gaps,
         )
@@ -1249,11 +1304,7 @@ def plan_cmd(
             edges,
             composition_valid,
             composed_from_provenance,
-            output_todo,
-            output_graph,
-            graph_format,
-            graph_layout,
-            with_skills,
+            output,
             recommended_skills,
             skipped,
             step_gaps,
@@ -1261,12 +1312,5 @@ def plan_cmd(
         return
 
     _emit_phased_text(
-        phase_info,
-        composed_from_provenance,
-        human,
-        output_graph,
-        graph_format,
-        graph_layout,
-        recommended_skills,
-        step_gaps,
+        phase_info, composed_from_provenance, output, recommended_skills, step_gaps
     )

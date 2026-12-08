@@ -19,6 +19,12 @@ from fx_alfred.core.fsmode import resolve_write_mode
 
 _HEADER_COMMENT = "# Managed by `af star` and `af tag vocab`; safe to edit by hand.\n"
 
+# Preference key that opts `af plan` text modes into COR-1402 declarations.
+CEREMONY_PREFERENCE = "ceremony"
+
+# Preference key that opts `af guide` / `af plan` into usage telemetry.
+TELEMETRY_PREFERENCE = "telemetry"
+
 
 class PreferencesError(ValueError):
     """Raised when ~/.alfred/preferences.yaml is malformed or has wrong shape."""
@@ -75,6 +81,23 @@ def _atomic_write(path: Path, content: str) -> None:
 def _serialise(data: dict[str, Any]) -> str:
     body = yaml.safe_dump(data, sort_keys=True, default_flow_style=False)
     return _HEADER_COMMENT + body
+
+
+def load_bool_preference(key: str, *, default: bool = False) -> bool:
+    """Return the boolean preference *key* (``default`` when it is absent).
+
+    Raises PreferencesError when the key holds anything but a YAML boolean.
+    """
+    data = load_preferences()
+    if key not in data or data[key] is None:
+        return default
+    value = data[key]
+    if not isinstance(value, bool):
+        raise PreferencesError(
+            f"{preferences_path()}: '{key}' must be true or false, got "
+            f"{type(value).__name__}"
+        )
+    return value
 
 
 def get_starred_docs() -> list[str]:

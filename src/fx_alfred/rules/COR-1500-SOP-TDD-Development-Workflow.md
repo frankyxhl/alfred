@@ -1,7 +1,7 @@
 # SOP-1500: TDD Development Workflow
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-05-17
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-05-17
 **Status:** Active
 **Tags:** tdd, implement
@@ -38,6 +38,16 @@ Writing tests before code catches defects early, produces better-designed APIs, 
 - Configuration-only changes
 - Documentation updates
 - Infrastructure/deployment scripts (Terraform, Dockerfiles)
+
+---
+
+## Steps
+
+1. **RED** — write one failing test for the smallest testable behaviour, and confirm it fails for the right reason (Phase 1 below).
+2. **GREEN** — write the minimum code that makes the test pass, then run the full suite (Phase 2 below).
+3. **REFACTOR** — improve the code without changing behaviour; never refactor on red (Phase 3 below).
+4. Repeat the cycle for the next behaviour until the requirement is met, committing per phase or per squashed RED+GREEN pair (Commit Strategy below).
+5. Close the phase against its Definition of Done: suite green, lint and format clean, coverage at or above the project threshold.
 
 ---
 
@@ -444,3 +454,4 @@ npm test -- --coverage --coverageThreshold='{"global":{"lines":80}}'
 | 2026-03-15 | Added Definition of Done (Cycle DoD + Phase DoD) and Progress Tracker template | Claude Code |
 | 2026-03-20 | Added Why section per FXA-2223 | Claude Code |
 | 2026-05-17 | FXA-2287 (CHG-A of PRP-1507): added §Phase 1 (RED) "Worker assignment" sub-section gating on `<test-writer-worker-agent>` with 6-row opt-out table and Rule #3 subsumption sentence. FXA-2288 (CHG-B of PRP-1507): appended Phase 2 (GREEN) implementer reading constraint as new "Rules:" bullet. Two CHGs bundled in PR closing issue #175. | Claude Opus 4.7 |
+| 2026-12-07 | Added `## Steps` (one line per cycle phase) so `af plan COR-1500` yields a checklist instead of an empty plan | GLM |

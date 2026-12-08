@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### New
+
+- `af guide --brief` prints only the lines of each routing document that
+  route to a document. `af guide --json --content` adds each routing
+  document's full text to the JSON payload.
+- `af plan --ceremony` (or `ceremony: true` in `~/.alfred/preferences.yaml`)
+  restores the active-process declarations in text modes. It is off by
+  default.
+
 ### Fixed
 
 - Documents that share an ACID are now ordered deterministically (prefix,
@@ -16,6 +25,29 @@
 - `af validate` warns when an SOP yields no checklist steps (Deprecated
   SOPs are exempt) and when a cited `PREFIX-ACID` reference does not exist
   in the corpus. Warnings never change the exit code.
+- `af validate` reports missing required sections in bundled (PKG) SOPs as
+  warnings instead of skipping them. Deprecated stubs are exempt.
+- COR-1500, COR-1100, COR-1101, COR-1000 and COR-1401 carry a `## Steps`
+  section, so `af plan` builds a real checklist for each of them.
+- COR-1103 (Workflow Routing) is condensed from 18.2 KB to 7.9 KB and still
+  routes every bundled SOP.
+- `af guide` and `af plan` write usage rows to `~/.alfred/logs/` only when
+  `telemetry: true` is set in `~/.alfred/preferences.yaml`. `af log`,
+  `af log-archive` and `af log-validate` are unchanged.
+- `af issue lint` and `af validate` no longer point at one repository's own
+  documents. Messages name the blueprint file and the `af tag vocab` command.
+- `af setup` suggests a neutral bootstrap prompt built on `af guide`,
+  `af list`, `af read` and `af validate`.
+
+### Removed
+
+- Mandatory session ceremony. COR-1402 (Declare Active Process) is no longer
+  `Always included`, and the review and loop SOPs (COR-1602, COR-1608–1611,
+  COR-1614–1616, COR-1706–1709) no longer carry `Task tags`, so
+  `af plan --task` composes only the SOPs that fit the task. `af guide`,
+  `af setup`, the bundled start page and the `skills/alfred` contract no
+  longer teach a per-reply declaration, a startup ritual or a review-bot
+  loop; the SOPs stay bundled and readable by ID.
 
 ## v1.31.1 (2026-10-07)
 

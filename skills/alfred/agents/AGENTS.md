@@ -19,7 +19,7 @@ Confirm the CLI is available and current:
 
 ## 2. Session start — route
 
-Run **`af guide`** and read the routing it prints. It merges three document
+Run **`af guide`** and follow what it routes to. It merges three document
 layers: bundled PKG SOPs, your personal USR docs, and the project's PRJ docs.
 Version 1.19+ auto-discovers the project root, so prefer the bare command;
 pass `af guide --root <dir>` only when auto-discovery fails — for example when
@@ -27,36 +27,21 @@ you run from outside the project tree. If you need `--root`, pass the **same**
 `--root <dir>` to every `af` command for the rest of the session (`plan`,
 `read`, …): each command resolves the root independently, so a later bare
 command would silently fall back to the current directory and miss the PRJ
-layer.
+layer. `af guide --brief` prints only the lines that route to a document.
 
-## 3. Before every task — plan
+## 3. Before a task — plan
 
-From the routing decision tree, pick the SOP IDs that apply to the task, then
-run `af plan <SOP_IDs>` to generate a step-by-step checklist. Follow the
-printed steps in order and do not skip any.
+When the routing names a SOP for the task, run `af plan <SOP_IDs>` to generate
+a step-by-step checklist and work through the printed steps in order. If a
+SOP yields an empty checklist, read it with `af read <SOP_ID>` instead of
+guessing.
 
 ## 4. Execute
 
 - Work through the checklist one step at a time.
-- Open every reply with a COR-1402 active-process line as its first line — state
-  the active SOP's ACID, the plan ACID if any, and the current phase/step. Re-state
-  it on every turn; when no task SOP applies use
-  `📋 COR-1402 Declare Active Process → no formal task SOP`.
 - Do not commit code before completing the review steps the plan lists.
-- Event rule — PR review loop: after you push to a branch with an open,
-  non-draft pull request, create a non-draft pull request, or mark one ready
-  for review, the COR-1615 review-bot loop is active.
-  Run `af read COR-1615`, follow its §Agent Execution ladder for every wait,
-  and do not declare the task complete until its completion criteria are met
-  or you have written its resumable handoff note. If `af read COR-1615`
-  shows no §Agent Execution section, upgrade fx-alfred first — the ladder
-  ships from the release that introduced this rule. In a repository with no
-  review bot and no pending review request, no review is awaited — but
-  required checks may still be settling, and COR-1615's CI-settling ladder
-  still applies until they pass. Once checks are settled, the loop reduces
-  to COR-1615's pre-merge sweep plus the top-level conversation comments
-  check from COR-1612's three-surface fetch — run them and record the result
-  instead of waiting.
+- Review loops follow the repository's own policy: when its routing names a
+  PR review SOP, follow that SOP until its completion criteria are met.
 
 ## 5. Session end
 

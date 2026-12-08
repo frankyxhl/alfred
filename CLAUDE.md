@@ -12,11 +12,11 @@
 ## Commands
 
 ```
-af guide [--root DIR] [--json]              # workflow routing (PKG → USR → PRJ)
-af plan SOP_ID [...] [--root DIR] [--json]  # LLM-optimized workflow checklist from SOPs
+af guide [--root DIR] [--json] [--brief] [--content]   # workflow routing (PKG → USR → PRJ); --brief = routing lines only, --content = full text with --json
+af plan SOP_ID [...] [--root DIR] [--json] [--ceremony]  # LLM-optimized workflow checklist from SOPs; exits 1 when every SOP yields an empty checklist
 af plan --human SOP_ID [...]                # human-readable checklist
 af plan --task "DESC" [SOP_ID ...]          # auto-compose SOPs via Task tags
-af setup                                    # suggested prompts for agent config
+af setup                                    # suggested agent bootstrap prompt (af guide / af list / af read / af validate)
 af list [--type TYPE] [--prefix PREFIX] [--source SOURCE] [--tag TAG] [--json]
 af read IDENTIFIER [--json]                 # read by PREFIX-ACID or ACID only
 af create [TYPE] --prefix PREFIX [--acid ACID|--area AREA] --title TITLE [--layer project|user] [--subdir] [--spec FILE] [--dry-run]
@@ -60,25 +60,25 @@ src/fx_alfred/
 │   ├── create_cmd.py   # create from template or spec
 │   ├── export_cmd.py   # af export — single-file runbook for zero-install consumption
 │   ├── fmt_cmd.py      # format to canonical style (metadata order, whitespace, table align)
-│   ├── guide_cmd.py    # workflow routing (layered PKG→USR→PRJ)
+│   ├── guide_cmd.py    # workflow routing (layered PKG→USR→PRJ); --brief, --json --content
 │   ├── index_cmd.py    # regenerate document index (COR-0002 compliant)
-│   ├── issue_cmd.py    # af issue lint (TBD-phrase + COR-1501 blueprint-structure checks)
+│   ├── issue_cmd.py    # af issue lint (TBD-phrase + blueprint-structure checks)
 │   ├── list_cmd.py     # list + filtering + --json
 │   ├── log_cmd.py          # af log activity-ledger writer
 │   ├── log_archive_cmd.py  # af log-archive closed-day archival
 │   ├── log_validate_cmd.py # af log-validate schema checker
-│   ├── plan_cmd.py     # workflow checklist from SOPs (text/JSON/todo/graph modes)
+│   ├── plan_cmd.py     # workflow checklist from SOPs (text/JSON/todo/graph modes); --ceremony is opt-in
 │   ├── projects_cmd.py # af projects — list/prune the Project SOP Registry (FXA-2330)
 │   ├── read_cmd.py     # read + --json
 │   ├── register_cmd.py # af register — explicit registry upsert (FXA-2330)
 │   ├── search_cmd.py   # content search
-│   ├── setup_cmd.py    # agent configuration prompts
+│   ├── setup_cmd.py    # agent bootstrap prompt (af guide / af list / af read / af validate)
 │   ├── skill_cmd.py    # skill document discovery/read
 │   ├── star_cmd.py     # star/starred/unstar bookmarks
 │   ├── status_cmd.py   # summary counts + --json
 │   ├── tag_cmd.py      # af tag ls/show/add/rm/vocab — tag management (list, filter, write, custom vocab)
 │   ├── update_cmd.py   # metadata/history/rename updates; --spec FILE
-│   ├── validate_cmd.py # metadata + status + SOP section validation; unknown-TYPE warnings
+│   ├── validate_cmd.py # metadata + status + SOP section validation; plan-ability, dangling-reference and unknown-TYPE warnings
 │   └── where_cmd.py    # find absolute file path of a document (--json)
 ├── core/
 │   ├── activity_log.py    # activity-ledger schema, writer, reader, archive, Evolve signals
@@ -94,16 +94,16 @@ src/fx_alfred/
 │   ├── normalize.py       # slugify(), sort_metadata(), normalize_date(), strip_trailing_whitespace()
 │   ├── parser.py          # parse_metadata(), render_document(), extract_section(), fence-state iterator
 │   ├── phases.py          # PhaseDict/StepDict typed shapes
-│   ├── preferences.py     # ~/.alfred preferences store (star bookmarks + custom_tags)
+│   ├── preferences.py     # ~/.alfred preferences store (star bookmarks, custom_tags, ceremony / telemetry opt-ins)
 │   ├── projects.py        # projects.json loader + resolve_subproject() (FXA-2314)
 │   ├── references.py      # PREFIX-ACID reference extraction + dangling-reference detection (af validate warnings)
 │   ├── registry.py        # Project SOP Registry (USR-9000) parse/upsert/prune (FXA-2330)
-│   ├── routing.py         # routing-document detection (shared by guide + export)
+│   ├── routing.py         # routing-document detection + brief form (shared by guide + export)
 │   ├── scanner.py         # scan_documents(), find_document(), layer validation
 │   ├── schema.py          # DocType/DocRole enums, ALLOWED_STATUSES, REQUIRED_METADATA/SECTIONS
 │   ├── skills.py          # skill document discovery
 │   ├── source.py          # Source type, SOURCE_LABELS, SOURCE_ORDER
-│   ├── steps.py           # shared step parsing (flush-left + fence-aware + heading-form preference)
+│   ├── steps.py           # shared step parsing (flush-left + fence-aware + heading-form preference) + empty-plan classifier
 │   ├── vocab.py           # allowed_tags() — union of CONTROLLED_TAGS + user custom_tags (FXA-256)
 │   └── workflow.py        # Workflow signature/loops/branches parsing + validation
 ├── rules/              # PKG layer (bundled COR-* documents, read-only)
@@ -147,10 +147,10 @@ uv sync --extra dev
 # Install (editable)
 pip install -e .
 
-# Alfred ops (project documents — in top-level rules/)
-af guide --root /Users/frank/Projects/alfred
-af validate --root /Users/frank/Projects/alfred
-af list --root /Users/frank/Projects/alfred
+# Alfred ops (project documents — in top-level rules/; run from the repo root)
+af guide --root .
+af validate --root .
+af list --root .
 ```
 
 ## Key Design Patterns
@@ -160,13 +160,18 @@ af list --root /Users/frank/Projects/alfred
 - **core/ is framework-agnostic** — no Click imports in `core/` (enforced by `tests/test_architecture.py`); domain exceptions (`CompositionError`, scanner errors) convert to `ClickException` at the commands boundary
 - **Atomic writes** — `update_cmd` uses tempfile + os.replace for safe file updates
 - **extract_section(body, heading)** — fence-aware section extraction in `parser.py` (CHG-2294)
+- **Empty plans are errors** — `af plan` exits 1 in text mode when every requested SOP yields zero checklist steps (JSON adds `warnings`); `af validate` warns for each SOP that cannot be planned
+- **Dangling references** — `af validate` warns when a cited `PREFIX-ACID` does not exist in the corpus (`core/references.py`); bundled (PKG) SOPs report missing sections as warnings, USR/PRJ ones as errors
+- **Session ceremony and telemetry are opt-in** — `af plan --ceremony` (or `ceremony: true` in `~/.alfred/preferences.yaml`) adds the active-process declaration rule; `guide` and `plan` write usage rows to `~/.alfred/logs/` only with `telemetry: true`. `af log` always writes.
 - **Docs drift guards** — `tests/test_docs_drift.py` pins this file's command list and module inventory to the code
 
 ## Key COR SOPs (PKG layer)
 
+Pointers, not a per-session checklist: the router (COR-1103) names the task each SOP fits.
+
 | SOP | Purpose |
 |-----|---------|
-| COR-1103 | Workflow Routing — intent-based router + golden rules |
+| COR-1103 | Workflow Routing — compact intent-to-SOP router (under 8 KB) |
 | COR-0002 | Document Format Contract — metadata rules, status values |
 | COR-1102 | Create Proposal (PRP lifecycle) |
 | COR-1101 | Submit Change Request (CHG) |
@@ -185,22 +190,24 @@ af list --root /Users/frank/Projects/alfred
 Static tables drift (a previous revision listed a PRP that no longer exists). Query live instead:
 
 ```bash
-af list --type PRP --root /Users/frank/Projects/alfred
+af list --type PRP --root .
 ```
 
 ## Workflow
 
-- **Session start:** Run COR-1208 (Session Startup Sanity Check — `pwd`, `git status`/`log`, smoke test, load tracker, surface anomalies) before anything else. Then `af guide --root /Users/frank/Projects/alfred`. Smoke for this project: `.venv/bin/pytest -v --tb=short` and `af validate --root /Users/frank/Projects/alfred`.
-- **Before every task:** Declare the active SOP per COR-1402 as the **first line of every reply** (including quick chat answers — use the no-formal-SOP form `📋 COR-1402 Declare Active Process → no formal task SOP` when nothing else applies). Never skip it because a task is short.
-- **Workflow checklist:** `af plan <SOP_IDs>` (LLM-optimized, follow each phase)
+Hybrid model: `af` and its documents are the runbook. Follow a SOP when the task calls for it — none is a per-session or per-reply ritual.
+
+- **Session start:** run `af guide` (or `af guide --brief` for the routing lines only) and follow what it routes to. A plain `git status` and `git log` is enough orientation.
+- **Before a task:** when the routing names a SOP for it, run `af plan <SOP_IDs>` and work through the checklist. `af plan` exits 1 when every requested SOP yields an empty checklist — then `af read <SOP_ID>` instead of improvising.
 - **First time:** `af setup` (suggested prompts for agent config)
 - **Workflow branches:** SOPs can declare `Workflow branches:` metadata to express branching task flows (e.g., "do EITHER A or B"). `af plan --graph` renders these as ASCII/Mermaid branch diagrams. Branch targets use step indices; sub-steps use `{phase}.{step}{letter}` notation (e.g., `3.1a`).
-- **Routing:** COR-1103 (PKG) → ALF-2207 (USR) → FXA-2125 (PRJ)
-- All code changes: implement via a single subagent (the `coder` agent), then review via the trinity panel — GLM + DeepSeek + MiniMax (3 independent reviewers). See FXA-2100.
-- TDD mandatory: COR-1500 (Red-Green-Refactor)
-- Code review: COR-1602 + COR-1608/1609/1610 rubrics + COR-1611 calibration (all three reviewers >= 9.0 to pass; Leader may arbitrate severity per COR-1621)
-- PR review loop: use COR-1615 to match GitHub App reviews to the current head, COR-1612 to process actionable comments, and COR-1623 for operator-specified PR/thread verification. For repo-level scan/watch requests, use FXA-1623 to discover candidate PRs and delegate thread decisions back to COR-1623.
-- Release: FXA-2102 SOP + FXA-2136 README check (GitHub Actions → PyPI)
-- Documents: always `af create`, never manual files
-- Documents live in top-level `rules/` (PRJ layer)
+- **Routing:** COR-1103 (PKG) → USR routing document (if any) → PRJ routing document (if any); `af guide` prints the active one per layer
+- **TDD for code changes:** COR-1500 (Red-Green-Refactor)
+- **Code review (when asked for):** score with the COR-1608/1609/1610 rubrics and COR-1611 calibration; a multi-model panel (FXA-2100) is one option, not a requirement
+- **Review loops are project policy:** COR-1602, COR-1615 and COR-1612 apply when the repository runs that loop — follow the one its routing names. For a repo-level PR scan/watch request, FXA-1623 → COR-1623.
+- **Smoke test (when you need confidence before a commit):** `.venv/bin/pytest -q` and `af validate --root .` (warnings do not fail the run)
+- **Release:** FXA-2102 SOP + FXA-2136 README check (GitHub Actions → PyPI)
+- **Documents:** always `af create`, never manual files
+- **Documents live in top-level `rules/` (PRJ layer)
+- **Opt-in ceremony:** `af plan --ceremony` (or `ceremony: true` in `~/.alfred/preferences.yaml`) adds the active-process declaration rule; off by default
 - To render Markdown documents to HTML, use external tool marky (`marky doc.md --diagrams`); Alfred no longer includes built-in rendering.

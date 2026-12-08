@@ -1,12 +1,11 @@
 # SOP-1615: GitHub App PR Review Bot Loop
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-08-16
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-08-16
 **Status:** Active
 **Tags:** pr, review, loop
 **Related:** COR-1602 (Multi Model Parallel Review), COR-1612 (Respond To PR Review Comments), COR-1613 (Council Review), COR-1620 (Self-Pacing Loop Primitives — rung A of §Agent Execution)
-**Task tags:** [github, github-app, pull-request, pr-review, review, bot-review, codex, copilot]
 **Authored from:** BAB-1504-SOP-GitHub-Codex-PR-Review-Loop
 **Workflow loops:** [{id: restart-on-push, from: 11, to: 1, max_iterations: 10, condition: "a push created a new headRefOid without a completed review for it"}, {id: poll-wait, from: 8, to: 6, max_iterations: 10, condition: "a review request for the current headRefOid is pending and no completed result for it has been fetched yet"}]
 **Disposition:** inherit-only
@@ -694,3 +693,4 @@ Use the GitHub App PR review bot loop:
 | 2026-08-16 | FXA-2327 R12 (codex bot, head c6f9f3e): CI poll resolves the COR-1622 `<required-check-policy>` first — `--required` only when branch protection names required checks; under the all-non-skipped fallback omit it, since it filters out every check. | Claude Code |
 | 2026-08-16 | FXA-2327 R13 (codex bot, head 04b44ea): `BOT_USER` upgraded from optional to set-whenever-known (empty wildcard burns the poll-wait budget on unrelated same-head reviews); request timestamps prefer GitHub's server-side clock (trigger comment `created_at`), and the automatic path drops the local-clock anchor entirely — a new `headRefOid` cannot carry pre-trigger reviews. | Claude Code |
 | 2026-08-16 | FXA-2327 R14 (codex bot, head f25f5c3): `BOT_USER` documented as the submitting actor, not the request handle (`@copilot` → `copilot-pull-request-reviewer[bot]`); force-push/reset onto a previously reviewed SHA voids the new-SHA guarantee — snapshot pre-trigger review IDs there; reviewer-assignment path takes the `review_requested` timeline event's server-side `created_at`. | Claude Code |
+| 2026-12-07 | Remove `Task tags`: de-indexed from `af plan --task` auto-composition; still readable and plannable by ID | GLM |

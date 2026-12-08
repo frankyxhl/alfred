@@ -9,17 +9,62 @@ from fx_alfred.context import root_option
 from fx_alfred.core.activity_log import append_usage_event
 from fx_alfred.core.parser import MalformedDocumentError, parse_metadata
 from fx_alfred.core.routing import ROUTING_FILENAME_PATTERN as ROUTING_PATTERN
-from fx_alfred.core.routing import document_status, is_routing_document
+from fx_alfred.core.routing import document_status, is_routing_document, routing_brief
 from fx_alfred.core.schema import ROUTING_ROLE_METADATA_KEY, ROUTING_ROLE_VALUE
 from fx_alfred.core.source import SOURCE_ORDER
+
+_NO_BRIEF_TEXT = "(no routing lines found; run `af guide` for the full document)"
+_BRIEF_FOOTER = (
+    "Brief mode lists only the lines that route to a document;"
+    " run `af guide` for the full routing text."
+)
+
+
+def _routing_entry(
+    doc, content: str, role: str | None, *, brief: str | None, with_content: bool
+) -> dict:
+    """One `routing_docs` JSON entry; `brief` and `content` are additive."""
+    entry = {
+        "doc_id": f"{doc.prefix}-{doc.acid}",
+        "title": doc.title,
+        "source": doc.source,
+        "status": "Active",
+        "role": ROUTING_ROLE_VALUE if role == ROUTING_ROLE_VALUE else "routing",
+    }
+    if brief is not None:
+        entry["brief"] = brief.split("\n") if brief else []
+    if with_content:
+        entry["content"] = content
+    return entry
 
 
 @click.command("guide")
 @root_option
 @click.option("--json", "output_json", is_flag=True, help="Output as JSON")
+@click.option(
+    "--brief",
+    is_flag=True,
+    help=(
+        "Print only the routing lines of each document (the parts that name a "
+        "document), not its full text."
+    ),
+)
+@click.option(
+    "--content",
+    "with_content",
+    is_flag=True,
+    help="With --json: include each routing document's full text (`content`).",
+)
 @click.pass_context
-def guide_cmd(ctx: click.Context, output_json: bool):
-    """Show workflow routing guide for current session."""
+def guide_cmd(ctx: click.Context, output_json: bool, brief: bool, with_content: bool):
+    """Show workflow routing guide for current session.
+
+    Usage telemetry is off unless `telemetry: true` is set in
+    ~/.alfred/preferences.yaml.
+    """
+    if with_content and not output_json:
+        raise click.UsageError("--content requires --json")
+
     docs = scan_or_fail(ctx)
 
     # Collect routing docs for JSON output
@@ -85,56 +130,38 @@ def guide_cmd(ctx: click.Context, output_json: bool):
 
         active_docs.sort(key=lambda x: x[0].acid)
         doc, content, role = active_docs[0]
+        brief_text = routing_brief(content) if brief else None
 
         # Collect for JSON output
         routing_docs.append(
-            {
-                "doc_id": f"{doc.prefix}-{doc.acid}",
-                "title": doc.title,
-                "source": doc.source,
-                "status": "Active",
-                "role": ROUTING_ROLE_VALUE if role == ROUTING_ROLE_VALUE else "routing",
-            }
+            _routing_entry(
+                doc, content, role, brief=brief_text, with_content=with_content
+            )
         )
 
         if not output_json:
             click.echo(f"═══ {label}: {doc.prefix}-{doc.acid} {doc.title} ═══")
             click.echo()
-            click.echo(content)
+            click.echo((brief_text or _NO_BRIEF_TEXT) if brief else content)
             click.echo()
 
+    try:
+        append_usage_event(
+            command="guide",
+            usage_kind="routing_docs",
+            refs=[item["doc_id"] for item in routing_docs],
+            result_count=len(routing_docs),
+        )
+    except Exception:
+        pass
+
     if output_json:
-        result = {
-            "schema_version": SCHEMA_VERSION,
-            "routing_docs": routing_docs,
-        }
-        try:
-            append_usage_event(
-                command="guide",
-                usage_kind="routing_docs",
-                refs=[item["doc_id"] for item in routing_docs],
-                result_count=len(routing_docs),
-            )
-        except Exception:
-            pass
-        emit_json(result)
+        emit_json({"schema_version": SCHEMA_VERSION, "routing_docs": routing_docs})
+    elif brief:
+        click.echo(_BRIEF_FOOTER)
     else:
-        try:
-            append_usage_event(
-                command="guide",
-                usage_kind="routing_docs",
-                refs=[item["doc_id"] for item in routing_docs],
-                result_count=len(routing_docs),
-            )
-        except Exception:
-            pass
         click.echo(
             "Run this at session start for routing context."
             " Then run `af plan <SOP_IDs>` before each task."
             " First time? Run `af setup` to configure your agent."
-        )
-        click.echo(
-            "Open every reply with a COR-1402 active-process line"
-            " (use `📋 COR-1402 Declare Active Process → no formal task SOP`"
-            " when no task SOP applies)."
         )

@@ -1,11 +1,10 @@
 # SOP-1611: Reviewer Calibration Guide
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-03-20
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-03-20
 **Status:** Active
 **Tags:** review, scoring
-**Task tags:** [review, calibration]
 **Disposition:** inherit-only
 
 ---
@@ -56,3 +55,4 @@ Shared calibration guide for all COR-1602 reviewers (Codex, Gemini, or any futur
 | Date | Change | By |
 |------|--------|----|
 | 2026-03-20 | Initial version per FXA-2221. Merged from separate Codex/Gemini guides into single shared guide. | Frank + Claude Code |
+| 2026-12-07 | Remove `Task tags`: de-indexed from `af plan --task` auto-composition; still readable and plannable by ID | GLM |

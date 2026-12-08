@@ -30,3 +30,15 @@ def sample_project(tmp_path):
     (rules_dir / "README.md").write_text("# Readme")  # should be ignored
 
     return tmp_path
+
+
+@pytest.fixture
+def telemetry_opt_in():
+    """Opt the isolated home into `af guide` / `af plan` usage telemetry.
+
+    Usage rows are off by default; tests that expect one ask for this fixture.
+    """
+    preferences = Path.home() / ".alfred" / "preferences.yaml"
+    preferences.parent.mkdir(parents=True, exist_ok=True)
+    preferences.write_text("telemetry: true\n", encoding="utf-8")
+    return preferences

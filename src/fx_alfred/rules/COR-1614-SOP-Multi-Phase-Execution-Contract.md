@@ -1,12 +1,11 @@
 # SOP-1614: Multi Phase Execution Contract
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-05-06
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-05-06
 **Status:** Active
 **Tags:** workflow
 **Related:** COR-1103, COR-1202, COR-1500, COR-1602, COR-1612, COR-1615, COR-1801
-**Task tags:** [multi-phase, execution-contract, phased-work, continuous-delivery, pr-slices, operator-defaults]
 **Authored from:** BAB-2218-CHG-M3-Phase-7-12-Execution-Contract
 **Disposition:** inherit-only
 
@@ -190,3 +189,4 @@ does not continue to the next slice until the operator resolves the conflict.
 | Date | Change | By |
 |------|--------|----|
 | 2026-05-06 | Initial version promoted from BAB-2218 per FXA-2242. | Codex |
+| 2026-12-07 | Remove `Task tags`: de-indexed from `af plan --task` auto-composition; still readable and plannable by ID | GLM |

@@ -1,12 +1,11 @@
 # SOP-1709: Code Review — AI-Assisted Code + Quick Reference
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-05-06
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-05-06
 **Status:** Active
 **Tags:** review, scoring
 **Related:** COR-1705 (REF — Classification System), COR-1706, COR-1707, COR-1708, COR-1602
-**Task tags:** [review, code-review, ai-code, checklist, quick-reference]
 **Disposition:** inherit-only
 
 ---
@@ -155,3 +154,4 @@ test:
 | Date | Change | By |
 |------|--------|----|
 | 2026-05-06 | Initial version — content migrated from code-review-checklist.md v2.0 §20-22 | Frank Xu |
+| 2026-12-07 | Remove `Task tags`: de-indexed from `af plan --task` auto-composition; still readable and plannable by ID | GLM |
