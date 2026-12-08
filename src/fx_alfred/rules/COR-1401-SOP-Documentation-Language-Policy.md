@@ -1,7 +1,7 @@
 # SOP-1401: Documentation Language Policy
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-03-20
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-03-12
 **Status:** Active
 **Tags:** document, sop-authoring
@@ -33,6 +33,14 @@ A single documentation language eliminates ambiguity, enables full-text search a
 
 - Verbal or chat discussions between team members — any spoken language is fine
 - Inline examples or quotes that only make sense in the original language (keep as-is with English translation)
+
+---
+
+## Steps
+
+1. Write the document in English, whatever language the discussion happened in.
+2. Keep a quotation that only works in its original language, and add an English translation in parentheses when the meaning is not obvious.
+3. Record decisions and outcomes from a non-English discussion in English in the document itself.
 
 ---
 
@@ -68,3 +76,4 @@ This policy applies to:
 | 2026-03-12 | Initial version | Claude Code |
 | 2026-03-14 | PDCA + Johnny Decimal migration: renamed from ALF-1006 to ALF-2400 | Claude Code |
 | 2026-03-20 | Added Why/When to Use/When NOT to Use sections per FXA-2223 | Claude Code |
+| 2026-12-07 | Added `## Steps` so `af plan COR-1401` yields a checklist instead of an empty plan | GLM |

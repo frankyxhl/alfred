@@ -618,3 +618,18 @@ def test_guide_content_requires_json(sample_project, monkeypatch):
 
     assert result.exit_code == 2
     assert "--content requires --json" in result.output
+
+
+def test_guide_brief_of_the_real_bundle_is_a_fraction_of_the_full_text(
+    sample_project, monkeypatch
+):
+    """On the bundled router alone, --brief is far smaller than the full text."""
+    monkeypatch.chdir(sample_project)
+    runner = CliRunner()
+
+    full = runner.invoke(cli, ["guide"], catch_exceptions=False)
+    brief = runner.invoke(cli, ["guide", "--brief"], catch_exceptions=False)
+
+    assert brief.exit_code == 0
+    assert "## Intent-Based Router" in brief.output
+    assert len(brief.output) < len(full.output) / 2

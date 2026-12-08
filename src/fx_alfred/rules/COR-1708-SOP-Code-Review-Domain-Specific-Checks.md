@@ -1,12 +1,11 @@
 # SOP-1708: Code Review — Domain-Specific Checks
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-05-06
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-05-06
 **Status:** Active
 **Tags:** review, scoring
 **Related:** COR-1705 (REF — Classification System), COR-1706, COR-1707, COR-1602
-**Task tags:** [review, code-review, frontend, backend, config, iac, pr-checklist]
 **Disposition:** inherit-only
 
 ---
@@ -100,3 +99,4 @@ Per COR-1705 REF: **G** = Gate (tool/CI), **A** = Automated (should be tool-enfo
 | Date | Change | By |
 |------|--------|----|
 | 2026-05-06 | Initial version — content migrated from code-review-checklist.md v2.0 §2, §16-19 | Frank Xu |
+| 2026-12-07 | Remove `Task tags`: de-indexed from `af plan --task` auto-composition; still readable and plannable by ID | GLM |

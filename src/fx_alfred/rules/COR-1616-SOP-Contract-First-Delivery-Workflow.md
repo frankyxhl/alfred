@@ -1,12 +1,11 @@
 # SOP-1616: Contract-First Delivery Workflow
 
 **Applies to:** All projects using the COR document system
-**Last updated:** 2026-05-07
+**Last updated:** 2026-12-07
 **Last reviewed:** 2026-05-07
 **Status:** Active
 **Tags:** workflow
 **Related:** COR-1500 (TDD), COR-1602 (Multi-Model Parallel Review), COR-1612 (Respond To PR Review Comments), COR-1613 (Council Review), COR-1615 (GitHub App PR Review Bot Loop)
-**Task tags:** [delivery, slice, contract, prp, chg, pln, plan-review, code-review, tdd, bdd, e2e, pr-review]
 **Authored from:** BAB-1503-SOP-Phase-Delivery-Workflow
 **Disposition:** inherit-only
 
@@ -249,3 +248,4 @@ The adapter declares "Inherits from: COR-1616" in its metadata and only override
 | 2026-05-07 | Trinity review round 1: Gemini 10.0 PASS, GLM 9.05 PASS, Codex 9.20 CONCERNS (1 blocking), DeepSeek 9.00 PASS. Fix Codex blocker (de-Babs Example 3: drop literal `BAB-2300`/`FXA-21xx`/`babs.gate_a`); fix convergent advisory (Step 7 fallback when no validation stack declared); fold in Pitfalls section, COR-1614 boundary line, Chrome-version softening | Claude Code |
 | 2026-05-07 | Trinity review round 2: Gemini 9.35 PASS, GLM 9.28 PASS, Codex 9.70 PASS, DeepSeek 9.45 PASS — all four reviewers PASS, zero blocking. Fix 2/4-convergent advisory (Gemini + DeepSeek): drop self-referential `BAB-1503` parenthetical from Example 3 line 238. Fix single-reviewer ambiguity (Gemini): clarify Step 3 PLN guidance vs. COR-1614 multi-PR territory | Claude Code |
 | 2026-06-26 | Align Step 1 declaration cadence with hardened COR-1402 (first line of every reply) | Claude Code |
+| 2026-12-07 | Remove `Task tags`: de-indexed from `af plan --task` auto-composition; still readable and plannable by ID | GLM |
