@@ -1,9 +1,5 @@
 name: Bump version
 
-# Hand-started on the forge only (D3952). Mirrored to GitHub with the rest of main,
-# where it is inert: GitHub Actions is disabled for this repo and nothing here uses a GitHub token.
-# Makes ONE commit (pyproject.toml + src/fx_alfred/CHANGELOG.md) and the tag vX.Y.Z on main.
-# Does not publish: "Publish to PyPI" stays a separate hand-started run.
 on:
   workflow_dispatch:
     inputs:
