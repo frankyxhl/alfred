@@ -39,7 +39,8 @@
   repository's own documents. Messages name the blueprint file and the
   `af tag vocab` command.
 - `af setup` suggests a neutral bootstrap prompt built on `af guide`,
-  `af list`, `af read`, `af plan` and `af validate`.
+  `af list`, `af read` and `af validate`; it no longer asks the agent to run
+  `af plan`.
 
 ### Removed
 

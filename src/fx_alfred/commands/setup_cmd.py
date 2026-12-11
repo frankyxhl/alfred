@@ -17,8 +17,6 @@ documents instead of improvising:
   (bundled SOPs, your own documents, then the project's).
 - Run `af list` to see what exists and `af read <PREFIX-ACID>` to read a
   document when a task needs it. Read on demand, not everything upfront.
-- When a routed SOP has steps, `af plan <SOP_IDs>` prints a checklist to
-  work through.
 - Run `af validate` after creating or editing documents.
 
 ## Commands
