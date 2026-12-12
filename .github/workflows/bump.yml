@@ -1,0 +1,63 @@
+name: Bump version
+
+on:
+  workflow_dispatch:
+    inputs:
+      part:
+        description: Version part to raise
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      dry_run:
+        description: Show the change only; no commit, no tag, no push
+        type: boolean
+        default: false
+
+concurrency:
+  group: bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.BUMP_TOKEN }}
+      - name: Bump
+        env:
+          PART: ${{ inputs.part }}
+          DRY: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          CL=src/fx_alfred/CHANGELOG.md
+          cur=$(sed -n 's/^version = "\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)"$/\1/p' pyproject.toml | head -n1)
+          test -n "$cur"
+          MA=${cur%%.*}; rest=${cur#*.}; MI=${rest%%.*}; PA=${rest#*.}
+          case "$PART" in
+            major) MA=$((MA + 1)); MI=0; PA=0 ;;
+            minor) MI=$((MI + 1)); PA=0 ;;
+            patch) PA=$((PA + 1)) ;;
+            *) echo "bad part"; exit 1 ;;
+          esac
+          new="$MA.$MI.$PA"
+          echo "bump $cur -> $new ($PART)"
+          # the tag must not exist on the forge remote (not only in this clone)
+          if [ -n "$(git ls-remote --tags origin "refs/tags/v$new")" ]; then echo "tag v$new exists"; exit 1; fi
+          # Unreleased must hold real notes (a line that is not blank and not a ### heading)
+          n=$(sed -n '/^## Unreleased$/,/^## v/p' "$CL" | sed '1d;$d' | grep -v '^###' | grep -c '[^[:space:]]' || true)
+          if [ "$n" -lt 1 ]; then echo "Unreleased is empty"; exit 1; fi
+          sed -i "0,/^version = \"$cur\"\$/s//version = \"$new\"/" pyproject.toml
+          sed -i "s/^## Unreleased\$/## Unreleased\n\n## v$new ($(date -u +%F))/" "$CL"
+          # exactly these two paths may differ
+          test "$(git diff --name-only | sort | tr '\n' ' ')" = "pyproject.toml src/fx_alfred/CHANGELOG.md "
+          git diff --stat
+          if [ "$DRY" = "true" ]; then echo "dry run: stop before commit"; exit 0; fi
+          git config user.name bump-bot
+          git config user.email bump-bot@forge.invalid
+          git commit -q -am "chore(release): v$new [skip ci]"
+          git tag -a "v$new" -m "v$new"
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/v$new"

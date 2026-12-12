@@ -87,3 +87,12 @@ def test_cli_default_output_teachs_no_ceremony(tmp_path, monkeypatch) -> None:
         output = runner.invoke(cli, args, catch_exceptions=False).output
         for sop in ("COR-1402", "COR-1208", "COR-1615"):
             assert sop not in output, (args, sop)
+
+
+def test_setup_prompt_does_not_name_af_plan(tmp_path, monkeypatch) -> None:
+    """The suggested prompt leaves `af plan` out; the command list keeps it."""
+    monkeypatch.chdir(tmp_path)
+    output = CliRunner().invoke(cli, ["setup"], catch_exceptions=False).output
+    prompt = output.split("## Suggested prompt", 1)[1].split("## Commands", 1)[0]
+    assert "af plan" not in prompt
+    assert "af plan <SOP_IDs>" in output

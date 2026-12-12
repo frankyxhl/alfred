@@ -21,7 +21,8 @@
 
 - `af plan` no longer prints an empty checklist with exit 0. When every
   requested SOP yields no numbered steps, text modes exit 1 and name each
-  SOP; `--json` stays parseable and adds a `warnings` list.
+  SOP; `--json` stays parseable, adds a `warnings` list and reports
+  `schema_version` "2" when that list is present.
 - `af validate` warns when an SOP yields no checklist steps (Deprecated
   SOPs are exempt) and when a cited `PREFIX-ACID` reference does not exist
   in the corpus. Warnings never change the exit code.
@@ -34,10 +35,12 @@
 - `af guide` and `af plan` write usage rows to `~/.alfred/logs/` only when
   `telemetry: true` is set in `~/.alfred/preferences.yaml`. `af log`,
   `af log-archive` and `af log-validate` are unchanged.
-- `af issue lint` and `af validate` no longer point at one repository's own
-  documents. Messages name the blueprint file and the `af tag vocab` command.
+- `af issue lint`, `af validate` and `af tag add` no longer point at one
+  repository's own documents. Messages name the blueprint file and the
+  `af tag vocab` command.
 - `af setup` suggests a neutral bootstrap prompt built on `af guide`,
-  `af list`, `af read` and `af validate`.
+  `af list`, `af read` and `af validate`; it no longer asks the agent to run
+  `af plan`.
 
 ### Removed
 
