@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v1.32.0 (2026-12-12)
+
 ### New
 
 - `af guide --brief` prints only the lines of each routing document that
